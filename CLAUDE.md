@@ -1,141 +1,45 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for AI coding assistants working in this repository.
 
 ## Project Overview
 
-This is an educational workshop repository for building Retrieval-Augmented Generation (RAG) applications, used for the O'Reilly training course "Building Reliable RAG Applications: From PoC to Production". The workshop follows a progressive structure from basic to advanced RAG techniques.
+Educational workshop repository for the O'Reilly live training course **"Building Reliable RAG Applications: From PoC to Production"**. All 3 notebooks follow a unified, progressive story on the same Wikipedia + AI/Tech corpus and run self-contained with in-memory Qdrant (`:memory:`).
 
-## Workshop Structure
+## Repository Structure
 
-1. **`naive-rag/01-naive-rag.ipynb`** — Basic RAG on 2 Wikipedia articles (in-memory Qdrant)
-2. **`naive-rag/02-naive-rag-challenges.ipynb`** — Scales Naive RAG to 66 multi-source docs (1,613 chunks), visually demonstrating 4 failure modes + baseline benchmark
-3. **`advanced-rag/01-advanced-rag.ipynb`** — Visual-first progressive Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking) fixing all 4 failure modes on the exact same corpus & benchmark
+```text
+├── notebooks/
+│   ├── 01-naive-rag.ipynb             # Naive RAG from scratch (2 Wikipedia articles)
+│   ├── 02-naive-rag-challenges.ipynb  # Scale to 66 docs & expose 4 failure modes + baseline
+│   ├── 03-advanced-rag.ipynb          # Fix all 4 failures: Hybrid + Filter + Expansion + Rerank
+│   └── rag_utils.py                   # Corpus loader, caching, eval engine & visualizations
+├── data/
+│   ├── wiki_articles/                 # 6 pre-cleaned Wikipedia articles (Notebook 1)
+│   ├── extended_wiki_articles/        # 66 clean multi-source docs (+ metadata) for Notebooks 2 & 3
+│   ├── advanced_rag_eval.json         # 24-question diagnostic benchmark (6 per failure mode)
+│   └── .cache/                        # Gitignored local OpenAI embedding cache (~5.6 MB)
+├── imgs/                              # Excalidraw-style architecture diagrams
+├── pyproject.toml / uv.lock           # Python 3.11 dependencies managed by uv
+└── README.md / SETUP.md               # Workshop documentation
+```
 
-All 3 notebooks run self-contained with in-memory Qdrant (`:memory:`) and share cached OpenAI dense embeddings in `data/.cache/` (gitignored). Supporting utilities live in `advanced-rag/rag_benchmark_utils.py` and benchmark queries in `data/advanced_rag_eval.json`.
-
-## Environment Setup
-
-This project uses [uv](https://docs.astral.sh/uv/) for dependency management.
+## Development Commands
 
 ```bash
-# Install uv (if not installed)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Install Python 3.11 and all dependencies
+# Install dependencies
 uv sync
 
-# Set environment variables in .env file
-OPENAI_API_KEY=your_key_here
-QDRANT_URL=your_qdrant_url_here
-QDRANT_API_KEY=your_qdrant_api_key_here  # For cloud setup only
-COHERE_API_KEY=your_cohere_key_here  # Optional, for advanced features
-```
-
-## Running Notebooks
-
-Start Jupyter and run notebooks in order:
-
-```bash
+# Launch JupyterLab
 uv run jupyter lab
+
+# Execute a notebook end-to-end (non-interactive verification)
+uv run jupyter nbconvert --to notebook --execute --inplace notebooks/01-naive-rag.ipynb
 ```
 
-1. `naive-rag/01-naive-rag.ipynb` - Basic RAG implementation (2 Wikipedia articles)
-2. `naive-rag/02-naive-rag-challenges.ipynb` - Scaling to 66 docs & exposing 4 failure modes
-3. `advanced-rag/01-advanced-rag.ipynb` - Progressive Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking + live visuals & benchmarks)
+## Key Design Conventions
 
-All notebooks automatically detect Qdrant setup (cloud vs local) based on environment variables.
-
-## Data Setup Commands
-
-Two setup options available:
-
-**Option A: Qdrant Cloud (Recommended)**
-```bash
-uv run python scripts/ingest_to_qdrant_cloud.py
-```
-
-**Option B: Local Docker Setup**
-```bash
-docker run -d -p 6333:6333 -p 6334:6334 qdrant/qdrant:v1.13.2
-uv run python scripts/ingest_to_qdrant_cloud.py
-```
-
-The ingestion script loads 61 Wikipedia articles, creates 1,210 chunks (300 chars with 50 char overlap), and uploads to Qdrant.
-
-## Key Architecture Components
-
-### Data Processing Pipeline
-- **Raw Data**: Wikipedia articles fetched via `scripts/create_extended_dataset.py`
-- **Text Processing**: Clean markup, remove citations using mwparserfromhell and BeautifulSoup
-- **Chunking**: 300 character chunks with 50 character overlap (configurable)
-- **Embeddings**: OpenAI text-embedding-3-small (1536 dimensions)
-- **Vector Storage**: Qdrant with COSINE distance metric
-
-### RAG Components
-- **Retrieval**: Vector similarity search via Qdrant
-- **Reranking**: Cross-encoders using FlagEmbedding and Cohere
-- **Generation**: OpenAI GPT models for answer synthesis
-- **Evaluation**: RAGAS metrics for comprehensive assessment
-
-### Evaluation Framework
-- **Location**: `naive-rag/rag_evaluator_v2.py`
-- **Metrics**: Context recall, precision, relevance using RAGAS
-- **Test Data**: `data/wiki_eval_dataset.json` with question-answer pairs
-
-## Technical Configuration
-
-### Vector Database Settings
-- Collection Name: `workshop_wikipedia_extended`
-- Vector Dimension: 1536
-- Distance Metric: COSINE
-- Batch Size: 50 (for API rate limiting)
-
-### Model Parameters
-- Embedding Model: `text-embedding-3-small`
-- Chunk Size: 300 characters
-- Chunk Overlap: 50 characters
-- Temperature: 0.1 (for consistent outputs)
-
-## Development Guidelines
-
-### Notebook Structure
-- Start with clear objectives and prerequisites
-- Include comprehensive imports section
-- Add configuration cells for API keys and parameters
-- Structure: Setup → Data Loading → Processing → Evaluation
-- End with results summary and next steps
-
-### Error Handling
-- Validate environment variables before API calls
-- Handle API rate limits gracefully with retry logic
-- Provide fallback options for different LLM providers
-- Include clear error messages for common setup issues
-
-### Performance Considerations
-- Monitor token usage and costs
-- Implement caching for embeddings when possible
-- Use batch processing for large datasets
-- Optimize chunk sizes based on content type
-
-## Common Issues & Troubleshooting
-
-**Collection Not Found**: Run data ingestion script from project root
-**Docker Issues**: Check container status with `docker ps`
-**API Rate Limits**: Ingestion script includes delay and batch processing
-**Environment Variables**: Ensure `.env` file is in project root and restart Jupyter kernel
-
-## File Structure
-
-```
-├── naive-rag/                    # Basic RAG implementation
-├── advanced-rag/                 # Advanced techniques (reranking, hybrid)
-├── scripts/                      # Data preparation and ingestion
-├── data/                         # Processed datasets and evaluation data
-├── pyproject.toml                # Python dependencies (uv)
-├── uv.lock                       # Locked dependencies
-├── SETUP.md                      # Detailed setup instructions
-└── .env                          # Environment variables (not in git)
-```
-
-When working with this codebase, prioritize educational clarity and maintain the progressive learning structure from naive to advanced RAG techniques.
+- **Zero external Qdrant setup:** All notebooks use `QdrantClient(":memory:")` with OpenAI `text-embedding-3-small` + FastEmbed `Qdrant/bm25` + Cohere `rerank-english-v3.0` (with local fallbacks if API keys are missing).
+- **Thin, readable notebook cells:** Keep boilerplate (caching, retry loops, HTML cards, matplotlib plotting) inside `notebooks/rag_utils.py` so notebook cells focus purely on RAG concepts.
+- **Visual-first outputs:** Prefer HTML KPI/diagnosis cards and clean data-driven charts over long monospaced print dumps or walls of markdown text.
+- **Idempotent scoreboards:** `scoreboard` in `03-advanced-rag.ipynb` is a `dict` keyed by stage name so re-running any cell updates in place cleanly.

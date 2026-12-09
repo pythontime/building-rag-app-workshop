@@ -1598,3 +1598,124 @@ def run_challenge_demo(
         next_fix="" if hit_in_top3 else next_fix,
         buried_rank=find_true_rank(top20, item),
     )
+
+# ==============================================================================
+# NOTEBOOK 1 (NAIVE RAG) HELPERS — keep ingestion/retrieval transparent, outputs crisp
+# ==============================================================================
+
+
+def load_wiki_articles(
+    data_dir: str | Path = "../data/wiki_articles",
+    titles: Optional[List[str]] = None,
+) -> List[Dict[str, str]]:
+    """Load pre-cleaned Wikipedia text articles from `data/wiki_articles/`."""
+    data_path = Path(data_dir)
+    if not data_path.exists():
+        raise FileNotFoundError(f"Wiki articles directory not found: {data_path.resolve()}")
+
+    wanted = set(titles) if titles else None
+    articles = []
+    for txt_file in sorted(data_path.glob("*.txt")):
+        title = txt_file.stem.replace("_", " ")
+        if wanted and title not in wanted:
+            continue
+        articles.append(
+            {
+                "title": title,
+                "url": f"https://en.wikipedia.org/wiki/{txt_file.stem}",
+                "content": txt_file.read_text(encoding="utf-8"),
+            }
+        )
+    return articles
+
+
+def display_retrieved_chunks(query: str, chunks: List[Dict[str, Any]]) -> None:
+    """Render retrieved Naive RAG chunks as clean, readable HTML cards in JupyterLab."""
+    if not _in_notebook():
+        print(f"Query: {query}")
+        for i, c in enumerate(chunks, 1):
+            print(f"  #{i} [{c.get('title')}] {c.get('text', '')[:160]}...")
+        return
+
+    from IPython.display import HTML, display
+
+    rows = ""
+    for rank, c in enumerate(chunks, 1):
+        title = html.escape(c.get("title", "Unknown"))
+        score = c.get("score")
+        score_str = f" · cosine similarity {score:.3f}" if isinstance(score, (int, float)) else ""
+        ch_idx = c.get("chunk_index")
+        idx_str = f" · chunk #{ch_idx}" if ch_idx is not None else ""
+        snippet = html.escape(_short_title(c.get("text", "").replace("\n", " "), 240))
+        rows += f"""
+        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:7px;
+                    padding:9px 11px;margin:6px 0;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+            <span style="background:#2563EB;color:white;font-size:11px;font-weight:700;
+                         padding:1px 7px;border-radius:999px;">#{rank}</span>
+            <strong style="font-size:12.5px;color:#0F172A;">{title}</strong>
+            <span style="font-size:11px;color:#64748B;">{idx_str}{score_str}</span>
+          </div>
+          <div style="font-size:12px;color:#334155;line-height:1.4;">"{snippet}"</div>
+        </div>
+        """
+
+    card = f"""
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+                background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;
+                padding:14px 16px;margin:6px 0;max-width:960px;color:#0F172A;">
+      <div style="font-size:13px;color:#1E293B;background:#EFF6FF;border:1px solid #BFDBFE;
+                  border-radius:6px;padding:7px 10px;margin-bottom:8px;">
+        <strong>🔍 Query:</strong> "{html.escape(query)}"
+      </div>
+      <div style="font-size:11.5px;font-weight:700;color:#64748B;text-transform:uppercase;
+                  letter-spacing:0.4px;margin-bottom:4px;">Top-{len(chunks)} Retrieved Chunks</div>
+      {rows}
+    </div>
+    """
+    display(HTML(card))
+
+
+def display_qa_card(
+    question: str,
+    answer: str,
+    sources: Optional[List[Dict[str, Any]]] = None,
+) -> None:
+    """Render a clean Q&A card showing Question, Grounded Answer, and retrieved source pills."""
+    if not _in_notebook():
+        print(f"Q: {question}\nA: {answer}\n")
+        return
+
+    from IPython.display import HTML, display
+
+    src_html = ""
+    if sources:
+        pills = "".join(
+            f'<span style="background:#F1F5F9;border:1px solid #CBD5E1;color:#334155;'
+            f'font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;">'
+            f'{html.escape(s.get("title", "Unknown"))} (ch.{s.get("chunk_index", "?")})</span>'
+            for s in sources
+        )
+        src_html = f"""
+        <div style="margin-top:10px;padding-top:8px;border-top:1px solid #E2E8F0;
+                    display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:11.5px;font-weight:700;color:#64748B;">Sources:</span>
+          {pills}
+        </div>
+        """
+
+    card = f"""
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+                background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;
+                padding:15px 17px;margin:6px 0;max-width:960px;color:#0F172A;">
+      <div style="font-size:13.5px;font-weight:700;color:#0F172A;margin-bottom:8px;">
+        ❓ {html.escape(question)}
+      </div>
+      <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:7px;
+                  padding:11px 13px;font-size:13.5px;color:#1E293B;line-height:1.5;">
+        {html.escape(answer)}
+      </div>
+      {src_html}
+    </div>
+    """
+    display(HTML(card))
