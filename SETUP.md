@@ -99,7 +99,8 @@ Then open the notebooks in order:
 1. `naive-rag/01-naive-rag.ipynb` - Basic RAG implementation
 2. `naive-rag/02-naive-rag-challenges.ipynb` - Exploring RAG limitations
 3. `advanced-rag/01-advanced-rag-rerank.ipynb` - Advanced RAG with reranking
-4. `advanced-rag/scifact/` - SciFact dataset examples (optional)
+4. `advanced-rag/02-advanced-rag-complete.ipynb` - Complete Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking + live benchmarks, self-contained in-memory Qdrant)
+5. `advanced-rag/scifact/` - SciFact dataset examples (optional extra reference)
 
 Each notebook automatically detects your setup and connects appropriately.
 

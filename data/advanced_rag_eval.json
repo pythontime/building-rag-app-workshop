@@ -1,0 +1,224 @@
+[
+  {
+    "id": "ex01",
+    "category": "exact_term",
+    "question": "What value of N does the original Transformer paper use for positional encoding?",
+    "expected_titles": ["Transformer (machine learning model)"],
+    "expected_keywords": ["10000"],
+    "reference_answer": "The original Transformer paper uses N = 10000 for sinusoidal positional encoding."
+  },
+  {
+    "id": "ex02",
+    "category": "exact_term",
+    "question": "What is the name of the 2011 CNN by Ciresan, Meier, Masci, Gambardella, and Schmidhuber?",
+    "expected_titles": ["Deep learning", "Artificial neural network"],
+    "expected_keywords": ["DanNet", "2011"],
+    "reference_answer": "DanNet, which achieved superhuman performance in a 2011 visual pattern recognition contest."
+  },
+  {
+    "id": "ex03",
+    "category": "exact_term",
+    "question": "What was the BLEU score on WMT 2014 English-to-German in Attention Is All You Need?",
+    "expected_titles": ["Attention Is All You Need (arXiv:1706.03762)"],
+    "expected_keywords": ["28.4 BLEU"],
+    "reference_answer": "The Transformer achieved 28.4 BLEU on the WMT 2014 English-to-German translation task."
+  },
+  {
+    "id": "ex04",
+    "category": "exact_term",
+    "question": "What did GPT-3 (arXiv:2005.14165) say was a weakness of reusing GPT-2's byte-level BPE tokenizer?",
+    "expected_titles": ["Language Models are Few-Shot Learners (arXiv:2005.14165)"],
+    "expected_keywords": ["BPE", "English"],
+    "reference_answer": "GPT-3 noted that reusing GPT-2's byte-level BPE tokenizer was a weakness for translation because it was developed on an almost entirely English training dataset."
+  },
+  {
+    "id": "ex05",
+    "category": "exact_term",
+    "question": "Which 1971 paper described an 8-layer deep network trained with Ivakhnenko's method?",
+    "expected_titles": ["Deep learning"],
+    "expected_keywords": ["1971", "eight layers"],
+    "reference_answer": "A 1971 paper described a deep network with eight layers trained using Ivakhnenko's Group Method of Data Handling."
+  },
+  {
+    "id": "ex06",
+    "category": "exact_term",
+    "question": "In Llama 2 evaluation, which two benchmarks are averaged for the Code pass@1 score?",
+    "expected_titles": ["Llama 2: Open Foundation and Fine-Tuned Chat Models (arXiv:2307.09288)"],
+    "expected_keywords": ["HumanEval", "MBPP"],
+    "reference_answer": "Llama 2 reports the average pass@1 score on HumanEval and MBPP for Code evaluation."
+  },
+  {
+    "id": "md01",
+    "category": "metadata_scoped",
+    "question": "According to Wikipedia (not arXiv papers), how does the Transformer model work with attention?",
+    "expected_titles": ["Transformer (machine learning model)"],
+    "expected_source_type": "wikipedia",
+    "expected_keywords": ["transformer", "attention"],
+    "reference_answer": "Wikipedia describes the transformer as a deep learning architecture based on the multi-head attention mechanism."
+  },
+  {
+    "id": "md02",
+    "category": "metadata_scoped",
+    "question": "In the original arXiv paper (not Wikipedia), how does the Transformer encoder-decoder architecture work?",
+    "expected_titles": ["Attention Is All You Need (arXiv:1706.03762)"],
+    "expected_source_type": "arxiv",
+    "expected_keywords": ["encoder", "decoder"],
+    "reference_answer": "In Attention Is All You Need, the encoder maps an input sequence to continuous representations, and the decoder generates an output sequence one element at a time."
+  },
+  {
+    "id": "md03",
+    "category": "metadata_scoped",
+    "question": "In Wikipedia (not the arXiv papers or reports), how are generative pre-trained transformers trained?",
+    "expected_titles": ["Generative pre-trained transformer"],
+    "expected_source_type": "wikipedia",
+    "expected_keywords": ["pretraining", "unlabeled"],
+    "reference_answer": "Wikipedia explains that GPT models are trained first on an unlabeled dataset (pretraining step) and then trained/adapted for downstream tasks."
+  },
+  {
+    "id": "md04",
+    "category": "metadata_scoped",
+    "question": "In computer science systems (not SVM machine learning), what is a kernel?",
+    "expected_titles": ["Kernel (computing)", "Operating system"],
+    "expected_source_type": "wikipedia",
+    "expected_keywords": ["kernel"],
+    "reference_answer": "In computer science systems, a kernel is either the core OS component managing hardware/security or a compute kernel compiled for high-throughput accelerators like GPUs."
+  },
+  {
+    "id": "md05",
+    "category": "metadata_scoped",
+    "question": "In the GPT-4 technical report (not Wikipedia), how does GPT-4 perform on professional exams like the bar exam?",
+    "expected_titles": ["GPT-4 Technical Report"],
+    "expected_source_type": "report",
+    "expected_keywords": ["bar exam", "top 10%"],
+    "reference_answer": "The GPT-4 Technical Report states GPT-4 passes a simulated bar exam around the top 10% of test takers, compared to GPT-3.5 around the bottom 10%."
+  },
+  {
+    "id": "md06",
+    "category": "metadata_scoped",
+    "question": "In Lilian Weng's blog (not Wikipedia), what are the main components of an LLM-powered autonomous agent?",
+    "expected_titles": ["LLM Powered Autonomous Agents"],
+    "expected_source_type": "blog",
+    "expected_keywords": ["Planning", "Memory"],
+    "reference_answer": "Lilian Weng's blog outlines Planning, Memory, and Tool Use as key components of an LLM-powered autonomous agent system."
+  },
+  {
+    "id": "qe01",
+    "category": "vocabulary_mismatch",
+    "question": "What rule of thumb tells statisticians how many training rows they need per input variable to avoid memorizing noise?",
+    "expected_titles": ["Overfitting"],
+    "expected_keywords": ["one in ten rule"],
+    "offline_expansions": [
+      "one in ten rule regression observations per independent variable overfitting",
+      "minimum sample size guideline per predictor variable logistic regression"
+    ],
+    "reference_answer": "The 'one in ten rule' recommends at least 10 observations per independent variable to reduce overfitting."
+  },
+  {
+    "id": "qe02",
+    "category": "vocabulary_mismatch",
+    "question": "Why does having way too many input columns make data sparse and hard to analyze?",
+    "expected_titles": ["Dimensionality reduction"],
+    "expected_keywords": ["curse of dimensionality"],
+    "offline_expansions": [
+      "curse of dimensionality high-dimensional space sparse data dimensionality reduction",
+      "high dimensional variables computationally intractable dimensionality reduction"
+    ],
+    "reference_answer": "Due to the curse of dimensionality, raw data in high-dimensional spaces becomes sparse and computationally intractable to analyze."
+  },
+  {
+    "id": "qe03",
+    "category": "vocabulary_mismatch",
+    "question": "When labeling data is expensive, how do you pick the most confusing unlabeled examples to ask a human to label next?",
+    "expected_titles": ["Learning with not Enough Data Part 3: Active Learning"],
+    "expected_keywords": ["Uncertainty Sampling"],
+    "offline_expansions": [
+      "active learning uncertainty sampling select most uncertain unlabeled predictions",
+      "query strategy active learning human labeling uncertain examples"
+    ],
+    "reference_answer": "Uncertainty sampling in active learning selects unlabeled examples for which the model produces the most uncertain predictions."
+  },
+  {
+    "id": "qe04",
+    "category": "vocabulary_mismatch",
+    "question": "How can a neural network stop memorizing random noise instead of learning general patterns?",
+    "expected_titles": ["Overfitting"],
+    "expected_keywords": ["overfitting", "noise"],
+    "offline_expansions": [
+      "overfitting residual variation noise underlying model structure",
+      "prevent overfitting generalization machine learning regularization"
+    ],
+    "reference_answer": "Avoiding overfitting prevents the model from extracting residual variation (noise) as if it were underlying model structure."
+  },
+  {
+    "id": "qe05",
+    "category": "vocabulary_mismatch",
+    "question": "How can an AI model reuse skills learned on one dataset to perform better on a different but related task?",
+    "expected_titles": ["Transfer learning"],
+    "expected_keywords": ["Transfer learning"],
+    "offline_expansions": [
+      "transfer learning reuse knowledge learned from a task to boost a related task",
+      "pre-trained model knowledge reuse related task transfer learning"
+    ],
+    "reference_answer": "Transfer learning reuses knowledge learned from one task to boost performance on a related task."
+  },
+  {
+    "id": "qe06",
+    "category": "vocabulary_mismatch",
+    "question": "How do you keep an AI chat model following a system instruction like acting as a persona across many turns of conversation?",
+    "expected_titles": ["Llama 2: Open Foundation and Fine-Tuned Chat Models (arXiv:2307.09288)"],
+    "expected_keywords": ["Ghost Attention"],
+    "offline_expansions": [
+      "Ghost Attention GAtt multi-turn dialogue instruction following Llama 2",
+      "control dialogue flow over multiple turns system prompt persona Llama 2"
+    ],
+    "reference_answer": "Llama 2 introduces Ghost Attention (GAtt) to help control dialogue flow and preserve system instructions across multiple conversation turns."
+  },
+  {
+    "id": "rr01",
+    "category": "nuanced_ranking",
+    "question": "What was the first working deep learning algorithm and who published it?",
+    "expected_titles": ["Deep learning"],
+    "expected_keywords": ["Ivakhnenko", "1965"],
+    "reference_answer": "The Group method of data handling, published by Alexey Ivakhnenko and Lapa in 1965."
+  },
+  {
+    "id": "rr02",
+    "category": "nuanced_ranking",
+    "question": "What sequence length, batch size, and learning rate were used for Llama 2 supervised fine-tuning?",
+    "expected_titles": ["Llama 2: Open Foundation and Fine-Tuned Chat Models (arXiv:2307.09288)"],
+    "expected_keywords": ["4096", "64"],
+    "reference_answer": "Llama 2 SFT used an initial learning rate of 2e-5, weight decay of 0.1, batch size of 64, and sequence length of 4096 tokens."
+  },
+  {
+    "id": "rr03",
+    "category": "nuanced_ranking",
+    "question": "What percentage of tokens are randomly masked during BERT's masked language modeling pre-training?",
+    "expected_titles": ["BERT (language model)"],
+    "expected_keywords": ["15%", "masked"],
+    "reference_answer": "15% of tokens are randomly selected for the masked-prediction task in BERT's masked language modeling."
+  },
+  {
+    "id": "rr04",
+    "category": "nuanced_ranking",
+    "question": "What are the two original English model sizes of BERT and how many parameters does each have?",
+    "expected_titles": ["BERT (language model)"],
+    "expected_keywords": ["110 million", "340 million"],
+    "reference_answer": "BERT_BASE (110 million parameters) and BERT_LARGE (340 million parameters)."
+  },
+  {
+    "id": "rr05",
+    "category": "nuanced_ranking",
+    "question": "Which two layers of the OSI networking model handle physical media like copper and fiber?",
+    "expected_titles": ["Computer network"],
+    "expected_keywords": ["OSI", "physical layer", "data link"],
+    "reference_answer": "Layers 1 and 2 of the OSI model: the physical layer and the data link layer."
+  },
+  {
+    "id": "rr06",
+    "category": "nuanced_ranking",
+    "question": "What does the MRKL neuro-symbolic architecture for autonomous agents consist of?",
+    "expected_titles": ["LLM Powered Autonomous Agents"],
+    "expected_keywords": ["MRKL", "expert"],
+    "reference_answer": "MRKL (Modular Reasoning, Knowledge and Language) consists of a collection of expert modules paired with a general-purpose LLM router."
+  }
+]

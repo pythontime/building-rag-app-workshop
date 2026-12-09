@@ -61,10 +61,11 @@ After completing the setup, run the notebooks in this order:
 
 ### 2. Advanced RAG  
 - **`advanced-rag/01-advanced-rag-rerank.ipynb`** - Advanced RAG with reranking
+- **`advanced-rag/02-advanced-rag-complete.ipynb`** - Complete progressive Advanced RAG pipeline (Hybrid Search + Metadata Filtering + Query Expansion + Reranking) with live benchmarks on the same Wikipedia + Research corpus (runs self-contained in-memory with Qdrant)
 
-### 3. SciFact Dataset (Optional)
-- **`advanced-rag/scifact/01-data-indexing.ipynb`** - Data indexing techniques
-- **`advanced-rag/scifact/02-advanced-rag.ipynb`** - Advanced techniques
+### 3. SciFact Dataset (Optional / Extra Reference)
+- **`advanced-rag/scifact/01-data-indexing.ipynb`** - Data indexing techniques on BeIR/SciFact
+- **`advanced-rag/scifact/02-advanced-rag.ipynb`** - Advanced techniques on BeIR/SciFact
 
 **Note**: Each notebook automatically detects your setup (Cloud vs Docker) and connects appropriately.
 

@@ -42,6 +42,7 @@ uv run jupyter lab
 1. `naive-rag/01-naive-rag.ipynb` - Basic RAG implementation
 2. `naive-rag/02-naive-rag-challenges.ipynb` - Exploring limitations
 3. `advanced-rag/01-advanced-rag-rerank.ipynb` - Advanced techniques with reranking
+4. `advanced-rag/02-advanced-rag-complete.ipynb` - Progressive Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking + multi-category benchmarks, self-contained in-memory Qdrant)
 
 All notebooks automatically detect Qdrant setup (cloud vs local) based on environment variables.
 
