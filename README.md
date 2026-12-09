@@ -6,8 +6,8 @@ This repository is used for the O'Reilly training course: [Building Reliable RAG
 
 ## Prerequisites
 
-- API keys (OpenAI, Cohere)
-- Qdrant database (Cloud or Docker)
+- API keys: OpenAI (required), Cohere (recommended for Reranking; falls back to local CrossEncoder if omitted)
+- **No external vector database setup needed** — all notebooks run self-contained with in-memory Qdrant (`:memory:`)!
 
 ## Quick Start
 
@@ -53,21 +53,16 @@ uv run jupyter lab
 
 ## Workshop Notebooks
 
-After completing the setup, run the notebooks in this order:
+After adding your API keys to `.env`, run the 3 notebooks in order:
 
 ### 1. Naive RAG
-- **`naive-rag/01-naive-rag.ipynb`** - Basic RAG implementation
-- **`naive-rag/02-naive-rag-challenges.ipynb`** - RAG limitations and evaluation
+- **`naive-rag/01-naive-rag.ipynb`** — Basic Naive RAG on 2 Wikipedia articles (shows how RAG works)
+- **`naive-rag/02-naive-rag-challenges.ipynb`** — Scales the exact same Naive RAG pipeline to 66 multi-source docs (1,613 chunks) and exposes 4 concrete failure modes with a quantified baseline
 
-### 2. Advanced RAG  
-- **`advanced-rag/01-advanced-rag-rerank.ipynb`** - Advanced RAG with reranking
-- **`advanced-rag/02-advanced-rag-complete.ipynb`** - Complete progressive Advanced RAG pipeline (Hybrid Search + Metadata Filtering + Query Expansion + Reranking) with live benchmarks on the same Wikipedia + Research corpus (runs self-contained in-memory with Qdrant)
+### 2. Advanced RAG
+- **`advanced-rag/01-advanced-rag.ipynb`** — Visual-first progressive pipeline fixing all 4 failure modes step-by-step (Hybrid Search + Metadata Filtering + Query Expansion + Reranking) on the exact same 66-doc corpus & benchmark
 
-### 3. SciFact Dataset (Optional / Extra Reference)
-- **`advanced-rag/scifact/01-data-indexing.ipynb`** - Data indexing techniques on BeIR/SciFact
-- **`advanced-rag/scifact/02-advanced-rag.ipynb`** - Advanced techniques on BeIR/SciFact
-
-**Note**: Each notebook automatically detects your setup (Cloud vs Docker) and connects appropriately.
+**Note:** All 3 notebooks run self-contained with in-memory Qdrant (`:memory:`), and Notebooks 2 & 3 share a local embedding cache (`data/.cache/`) so re-runs take ~2 seconds.
 
 ## Workshop Content
 

@@ -758,10 +758,10 @@ VALID_SOURCES = {"wikipedia", "blog", "arxiv", "report"}
 VALID_DOMAINS = {"ai_ml", "computer_science", "math_engineering", "science_finance"}
 
 
-def init_clients() -> Tuple[Optional[OpenAI], Any, Any]:
+def init_clients(require_cohere: bool = True) -> Tuple[Optional[OpenAI], Any, Any]:
     """
-    Load `.env` and initialize OpenAI + Cohere clients with automatic local fallbacks
-    so workshop notebooks never crash if an API key is missing or expired.
+    Load `.env` and initialize OpenAI (+ optional Cohere) clients with automatic
+    local fallbacks so workshop notebooks never crash if an API key is missing.
 
     Returns:
       (openai_client, cohere_client, local_reranker)
@@ -782,23 +782,24 @@ def init_clients() -> Tuple[Optional[OpenAI], Any, Any]:
 
     cohere_client = None
     local_reranker = None
-    if os.getenv("COHERE_API_KEY"):
-        try:
-            import cohere
+    if require_cohere:
+        if os.getenv("COHERE_API_KEY"):
+            try:
+                import cohere
 
-            _co = cohere.Client(os.getenv("COHERE_API_KEY"))
-            _co.rerank(query="test", documents=["test document"], model="rerank-english-v3.0", top_n=1)
-            cohere_client = _co
-            print("✅ Cohere Rerank connected (rerank-english-v3.0)")
-        except Exception as e:
-            print(f"⚠️ Cohere Rerank unavailable ({type(e).__name__}) — loading local CrossEncoder.")
-    else:
-        print("ℹ️ COHERE_API_KEY not set — loading local CrossEncoder.")
+                _co = cohere.Client(os.getenv("COHERE_API_KEY"))
+                _co.rerank(query="test", documents=["test document"], model="rerank-english-v3.0", top_n=1)
+                cohere_client = _co
+                print("✅ Cohere Rerank connected (rerank-english-v3.0)")
+            except Exception as e:
+                print(f"⚠️ Cohere Rerank unavailable ({type(e).__name__}) — loading local CrossEncoder.")
+        else:
+            print("ℹ️ COHERE_API_KEY not set — loading local CrossEncoder.")
 
-    if cohere_client is None:
-        from sentence_transformers import CrossEncoder
+        if cohere_client is None:
+            from sentence_transformers import CrossEncoder
 
-        local_reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+            local_reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
 
     return openai_client, cohere_client, local_reranker
 
@@ -1384,3 +1385,216 @@ def plot_rerank_shift(
     plt.show()
 
 
+
+def display_challenge_card(
+    challenge_title: str,
+    query: str,
+    retrieved_chunks: List[Dict[str, Any]],
+    item: Optional[Dict[str, Any]],
+    answer: str,
+    why_failed: str = "",
+    next_fix: str = "",
+    buried_rank: Optional[int] = None,
+) -> None:
+    """
+    Render a crisp, visual Naive RAG failure card in JupyterLab showing:
+      - User query + Expected Answer
+      - Top-3 retrieved chunks (with source pills & ✓ / ✗ badges)
+      - Generated Naive RAG answer
+      - Why Naive RAG struggled -> Which Advanced RAG technique fixes it
+    """
+    if not _in_notebook():
+        print(f"=== {challenge_title} ===\nQ: {query}\nAnswer: {answer}\nFix: {next_fix}\n")
+        return
+
+    from IPython.display import HTML, display
+
+    chunk_rows = ""
+    any_hit = False
+    for rank, doc in enumerate(retrieved_chunks[:3], 1):
+        hit = is_relevant_chunk(doc, item) if item is not None else True
+        if hit:
+            any_hit = True
+        bg = "#F0FDF4" if hit else "#F8FAFC"
+        border = "#86EFAC" if hit else "#E2E8F0"
+        badge_bg = "#16A34A" if hit else "#DC2626"
+        badge_txt = f"#{rank} ✓" if hit else f"#{rank} ✗"
+        src = doc.get("source_type", "?")
+        src_color = _SOURCE_COLORS.get(src, "#64748B")
+        score = doc.get("score")
+        score_str = f" · score {score:.3f}" if isinstance(score, (int, float)) else ""
+        snippet = html.escape(_short_title(doc.get("text", "").replace("\n", " "), 120))
+        chunk_rows += f"""
+        <div style="background:{bg};border:1px solid {border};border-radius:7px;
+                    padding:8px 10px;margin:5px 0;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;flex-wrap:wrap;">
+            <span style="background:{badge_bg};color:white;font-size:11px;font-weight:700;
+                         padding:1px 7px;border-radius:999px;">{badge_txt}</span>
+            <strong style="font-size:12.5px;color:#0F172A;">{html.escape(_short_title(doc.get('title', 'Unknown'), 44))}</strong>
+            <span style="font-size:11px;font-weight:600;color:{src_color};">[{src} · chunk #{doc.get('chunk_index', 0)}{score_str}]</span>
+          </div>
+          <div style="font-size:11.8px;color:#475569;line-height:1.35;">"{snippet}"</div>
+        </div>
+        """
+
+    buried_note = ""
+    if not any_hit and buried_rank is not None:
+        buried_note = (
+            f'<div style="font-size:11.8px;color:#B45309;background:#FFFBEB;'
+            f'border:1px solid #FDE68A;border-radius:6px;padding:6px 10px;margin-top:6px;">'
+            f'🔎 The true answer chunk WAS in the database — buried way down at <strong>rank #{buried_rank}</strong> (outside Top-3)!</div>'
+        )
+    elif not any_hit and item is not None:
+        buried_note = (
+            '<div style="font-size:11.8px;color:#B91C1C;background:#FEF2F2;'
+            'border:1px solid #FECACA;border-radius:6px;padding:6px 10px;margin-top:6px;">'
+            '🔎 The true answer chunk wasn\'t even in the Top-20 dense results!</div>'
+        )
+
+    ans_bg = "#F0FDF4" if any_hit else "#FEF2F2"
+    ans_border = "#BBF7D0" if any_hit else "#FECACA"
+    ans_hdr_color = "#15803D" if any_hit else "#B91C1C"
+    ans_hdr = "✅ Naive RAG Answer" if any_hit else "❌ Naive RAG Answer (Failed)"
+
+    gt_line = ""
+    if item and item.get("reference_answer"):
+        gt_line = f"""
+        <div style="font-size:12px;color:#475569;margin-top:3px;">
+          <strong>Expected Answer:</strong> {html.escape(item['reference_answer'])}
+        </div>
+        """
+
+    footer = ""
+    if why_failed or next_fix:
+        footer = f"""
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid #E2E8F0;
+                    display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div style="font-size:12.5px;color:#334155;"><strong>Why it broke:</strong> {html.escape(why_failed)}</div>
+          <span style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;
+                       font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;">
+            → Fix in Notebook 3: {html.escape(next_fix)}
+          </span>
+        </div>
+        """
+
+    card = f"""
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+                background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;
+                padding:15px 17px;margin:6px 0;max-width:960px;color:#0F172A;">
+      <div style="font-size:14.5px;font-weight:700;color:#0F172A;margin-bottom:4px;">
+        {html.escape(challenge_title)}
+      </div>
+      <div style="font-size:13px;color:#1E293B;background:#F1F5F9;border-radius:6px;
+                  padding:7px 10px;margin-bottom:8px;">
+        <strong>Query:</strong> "{html.escape(query)}"
+        {gt_line}
+      </div>
+      <div style="font-size:11.5px;font-weight:700;color:#64748B;text-transform:uppercase;
+                  letter-spacing:0.4px;margin-bottom:4px;">Top-3 Chunks Retrieved by Naive Dense Search</div>
+      {chunk_rows}
+      {buried_note}
+      <div style="background:{ans_bg};border:1px solid {ans_border};border-radius:7px;
+                  padding:10px 12px;margin-top:10px;">
+        <div style="font-size:11.5px;font-weight:700;color:{ans_hdr_color};
+                    text-transform:uppercase;margin-bottom:4px;">{ans_hdr}</div>
+        <div style="font-size:13px;color:#1E293B;line-height:1.45;">{html.escape(answer)}</div>
+      </div>
+      {footer}
+    </div>
+    """
+    display(HTML(card))
+
+
+def find_true_rank(results: List[Dict[str, Any]], item: Dict[str, Any]) -> Optional[int]:
+    """Return 1-indexed rank of first relevant chunk in `results` (or None)."""
+    for idx, doc in enumerate(results, 1):
+        if is_relevant_chunk(doc, item):
+            return idx
+    return None
+
+
+def plot_naive_failure_summary(stage0: Dict[str, Any], target_pct: float = 90.0) -> None:
+    """Clean horizontal bar chart showing where Naive RAG falls short vs a production target."""
+    cats = list(CATEGORY_LABELS.keys())
+    labels = [CATEGORY_LABELS[c] for c in cats]
+    vals = [stage0["by_category"].get(c, 0.0) * 100 for c in cats]
+    colors = [_score_color(v)[0] for v in vals]
+
+    fig, ax = plt.subplots(figsize=(10.5, 3.6), layout="constrained")
+    fig.patch.set_facecolor("white")
+
+    y = np.arange(len(cats))
+    ax.barh(y, vals, height=0.55, color=colors, edgecolor="white")
+    ax.axvline(target_pct, color="#2563EB", linestyle="--", linewidth=1.8, label=f"Production Target ({target_pct:.0f}%)")
+
+    for i, v in enumerate(vals):
+        ax.text(v + 2.0, y[i], f"{v:.0f}%", va="center", ha="left", fontsize=10, fontweight="bold", color=colors[i])
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=10, fontweight="bold", color="#1E293B")
+    ax.invert_yaxis()
+    ax.set_xlim(0, 112)
+    ax.set_xlabel("Naive RAG Hit@3 (%)", fontsize=9.5, color="#475569")
+    ax.set_title(
+        f"Where Naive RAG Breaks on 66 Docs  (Overall Hit@1: {stage0['Hit@1']*100:.1f}%  |  Hit@3: {stage0['Hit@3']*100:.1f}%)",
+        fontsize=11.5, fontweight="bold", color="#0F172A",
+    )
+    ax.legend(loc="lower right", frameon=True, fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="x", linestyle="--", alpha=0.3)
+    plt.show()
+
+_CATEGORY_DIAGNOSIS: Dict[str, Tuple[str, str, str]] = {
+    "exact_term": (
+        "Challenge 1 — Exact Names, Acronyms & Numbers",
+        "Dense embeddings compress rare names and exact identifiers into generic topic vectors.",
+        "Hybrid Search (Dense + BM25 + RRF)",
+    ),
+    "metadata_scoped": (
+        "Challenge 2 — Cross-Source & Cross-Domain Collisions",
+        "Vector search ignores source/domain constraints and lets overlapping articles crowd out Top-3.",
+        "Metadata Filtering",
+    ),
+    "vocabulary_mismatch": (
+        "Challenge 3 — Vocabulary Mismatch",
+        "Plain-English phrasing misses the canonical terminology used inside the knowledge base.",
+        "Query Expansion",
+    ),
+    "nuanced_ranking": (
+        "Challenge 4 — Needle in a Long Document",
+        "Bi-encoder similarity retrieves broad chunks from the same topic instead of the exact answering chunk.",
+        "Cross-Encoder Reranking",
+    ),
+}
+
+
+def run_challenge_demo(
+    item: Dict[str, Any],
+    search_fn: Callable[..., List[Dict[str, Any]]],
+    openai_client: Optional[OpenAI] = None,
+    title: Optional[str] = None,
+) -> None:
+    """
+    Run Naive RAG on a single benchmark item and render its visual diagnosis card.
+    Keeps workshop notebook cells to 1-2 clean lines without staged boilerplate.
+    """
+    query = item["question"]
+    top20 = search_fn(query, limit=20)
+    top3 = top20[:3]
+    answer = generate_rag_answer(query, top3, openai_client)
+
+    cat = item.get("category", "")
+    default_title, why_failed, next_fix = _CATEGORY_DIAGNOSIS.get(cat, ("Query Check", "", ""))
+    card_title = title or default_title
+    hit_in_top3 = any(is_relevant_chunk(doc, item) for doc in top3)
+
+    display_challenge_card(
+        challenge_title=card_title,
+        query=query,
+        retrieved_chunks=top3,
+        item=item,
+        answer=answer,
+        why_failed="" if hit_in_top3 else why_failed,
+        next_fix="" if hit_in_top3 else next_fix,
+        buried_rank=find_true_rank(top20, item),
+    )

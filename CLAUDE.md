@@ -8,10 +8,11 @@ This is an educational workshop repository for building Retrieval-Augmented Gene
 
 ## Workshop Structure
 
-1. **Naive RAG** (`naive-rag/`) - Basic RAG implementation concepts
-2. **Naive RAG Challenges** - Identifying limitations and areas for improvement  
-3. **Advanced RAG** (`advanced-rag/`) - Reranking and hybrid search techniques
-4. **SciFact Dataset** (`advanced-rag/scifact/`) - Advanced demonstrations using scientific data
+1. **`naive-rag/01-naive-rag.ipynb`** — Basic RAG on 2 Wikipedia articles (in-memory Qdrant)
+2. **`naive-rag/02-naive-rag-challenges.ipynb`** — Scales Naive RAG to 66 multi-source docs (1,613 chunks), visually demonstrating 4 failure modes + baseline benchmark
+3. **`advanced-rag/01-advanced-rag.ipynb`** — Visual-first progressive Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking) fixing all 4 failure modes on the exact same corpus & benchmark
+
+All 3 notebooks run self-contained with in-memory Qdrant (`:memory:`) and share cached OpenAI dense embeddings in `data/.cache/` (gitignored). Supporting utilities live in `advanced-rag/rag_benchmark_utils.py` and benchmark queries in `data/advanced_rag_eval.json`.
 
 ## Environment Setup
 
@@ -39,10 +40,9 @@ Start Jupyter and run notebooks in order:
 uv run jupyter lab
 ```
 
-1. `naive-rag/01-naive-rag.ipynb` - Basic RAG implementation
-2. `naive-rag/02-naive-rag-challenges.ipynb` - Exploring limitations
-3. `advanced-rag/01-advanced-rag-rerank.ipynb` - Advanced techniques with reranking
-4. `advanced-rag/02-advanced-rag-complete.ipynb` - Progressive Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking + multi-category benchmarks, self-contained in-memory Qdrant)
+1. `naive-rag/01-naive-rag.ipynb` - Basic RAG implementation (2 Wikipedia articles)
+2. `naive-rag/02-naive-rag-challenges.ipynb` - Scaling to 66 docs & exposing 4 failure modes
+3. `advanced-rag/01-advanced-rag.ipynb` - Progressive Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking + live visuals & benchmarks)
 
 All notebooks automatically detect Qdrant setup (cloud vs local) based on environment variables.
 

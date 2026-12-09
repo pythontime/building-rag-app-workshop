@@ -35,57 +35,12 @@ Create a `.env` file in the project root with your API keys:
 
 ```bash
 OPENAI_API_KEY=your_openai_api_key_here
-QDRANT_URL=your_qdrant_cluster_url_here
-QDRANT_API_KEY=your_qdrant_api_key_here
 
-# Optional: For advanced RAG features
+# Recommended for Stage 4 Reranking (falls back to local CrossEncoder if omitted)
 COHERE_API_KEY=your_cohere_api_key_here
 ```
 
----
-
-## 🗄️ Choose Your Qdrant Setup
-
-You have **two options** for the vector database. Choose the one that works best for your environment:
-
-### Option A: Qdrant Cloud (Recommended)
-
-1. Go to [Qdrant Cloud](https://cloud.qdrant.io/) and sign up for a free account
-2. Create a new cluster (free tier is sufficient)
-3. Get your cluster URL and API key from the dashboard
-4. Add them to your `.env` file
-
-### Option B: Local Docker Setup
-
-```bash
-# Run Qdrant locally
-docker run -d -p 6333:6333 -p 6334:6334 qdrant/qdrant:v1.13.2
-```
-
-For local setup, use these `.env` values:
-```bash
-QDRANT_URL=http://localhost:6333
-# Note: No QDRANT_API_KEY needed for local setup
-```
-
----
-
-## 📥 Run Data Ingestion
-
-```bash
-# From the project root directory
-uv run python scripts/ingest_to_qdrant_cloud.py
-```
-
-The script automatically detects whether you're using cloud or local setup based on your `QDRANT_URL`.
-
-### What the Ingestion Script Does
-
-- ✅ Load the extended Wikipedia dataset (61 articles)
-- 🔪 Create 1,210 chunks with 300 character chunks, 50 character overlap  
-- 🤖 Generate embeddings using OpenAI text-embedding-3-small
-- 📤 Upload everything to your Qdrant instance (cloud or local)
-- ⏱️ Takes approximately 5-10 minutes to complete
+> **No external Qdrant setup required!** All 3 workshop notebooks run self-contained with **in-memory Qdrant (`:memory:`)**. Notebooks 2 & 3 cache OpenAI chunk embeddings locally in `data/.cache/` (first run takes ~15 seconds and ~$0.01; re-runs take ~2 seconds).
 
 ---
 
@@ -95,14 +50,30 @@ The script automatically detects whether you're using cloud or local setup based
 uv run jupyter lab
 ```
 
-Then open the notebooks in order:
-1. `naive-rag/01-naive-rag.ipynb` - Basic RAG implementation
-2. `naive-rag/02-naive-rag-challenges.ipynb` - Exploring RAG limitations
-3. `advanced-rag/01-advanced-rag-rerank.ipynb` - Advanced RAG with reranking
-4. `advanced-rag/02-advanced-rag-complete.ipynb` - Complete Advanced RAG (Hybrid Search, Metadata Filtering, Query Expansion, Reranking + live benchmarks, self-contained in-memory Qdrant)
-5. `advanced-rag/scifact/` - SciFact dataset examples (optional extra reference)
+Then open the **3 notebooks** in order:
+1. `naive-rag/01-naive-rag.ipynb` — Basic RAG on 2 Wikipedia articles
+2. `naive-rag/02-naive-rag-challenges.ipynb` — Scaling to 66 docs & exposing 4 failure modes
+3. `advanced-rag/01-advanced-rag.ipynb` — Fixing all 4 failures (Hybrid Search, Metadata Filtering, Query Expansion, Reranking)
 
-Each notebook automatically detects your setup and connects appropriately.
+---
+
+## 🗄️ Optional: External Qdrant Setup (Cloud or Docker)
+
+Only needed if you want to experiment with `scripts/ingest_to_qdrant_cloud.py`:
+
+### Option A: Qdrant Cloud
+
+1. Go to [Qdrant Cloud](https://cloud.qdrant.io/) and sign up for a free account
+2. Create a new cluster (free tier is sufficient)
+3. Add `QDRANT_URL` and `QDRANT_API_KEY` to your `.env` file
+
+### Option B: Local Docker Setup
+
+```bash
+docker run -d -p 6333:6333 -p 6334:6334 qdrant/qdrant:v1.13.2
+```
+
+For local setup, set `QDRANT_URL=http://localhost:6333` in `.env`.
 
 ---
 
