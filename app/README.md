@@ -33,34 +33,56 @@ LANGFUSE_HOST=https://cloud.langfuse.com
 
 Restart `uvicorn` — every chat request now logs nested spans to Langfuse and displays an **"Open in Langfuse ↗"** link in the UI's Trace Inspector.
 
-### 3. Run the Automated CI Eval Gate
+### 3. Run Unit Tests, Linter & Automated CI Eval Gate
 
 ```bash
-# Fast CI check (~10s: 6 security tests + 4 routing tests + 8 retrieval queries)
+# Fast offline unit & FastAPI endpoint tests (<2s, zero API keys required)
+uv run pytest
+
+# Static lint & import hygiene check
+uv run ruff check app tests
+
+# Fast live CI eval gate (~10s: input & output guardrails + routing + 8 retrieval queries)
 uv run python -m app.evals
 
 # Full 24-question retrieval + security + routing benchmark
 uv run python -m app.evals --full
+
+# Include LLM-as-a-Judge faithfulness check (also logs scores to Langfuse)
+uv run python -m app.evals --judge
 ```
+
+### 4. Codebase Map (Where to Hack & Extend)
+
+| File | Responsibility |
+|---|---|
+| `app/main.py` | FastAPI endpoints, typed `AppState` lifespan, `Depends(get_app_state)`, `/static` mount |
+| `app/agent.py` | Prompt constants, single-hop `agent_router`, Naive vs. Production pipelines, self-correcting retry |
+| `app/retriever.py` | In-memory Qdrant index (dense + BM25 RRF), metadata filters, query expansion, Cohere rerank |
+| `app/security.py` | Pre-trace PII redaction, prompt-injection guardrails, output secret & citation checks |
+| `app/observability.py` | Parent-child local span waterfall, `maybe_span` helper, Langfuse v5 tracing & scoring |
+| `app/evals.py` | Automated CI gates (Input Security, Output Guardrails, Routing, Hit@3, optional `--judge`) |
+| `app/static/index.html` | Semantic 2-column layout (Chat + Observability Inspector) |
+| `app/static/styles.css` | Design tokens, WCAG AA contrast, waterfall & tree-indent styles |
+| `app/static/app.js` | Data-driven `STARTER_GROUPS`, delegated event handlers, 3-tab inspector & PoC comparison |
+| `tests/` | Fast offline `pytest` unit & FastAPI endpoint suite (zero API keys required) |
+
+### 5. Production Guardrail Libraries (Drop-In Replacements)
+
+This Capstone keeps guardrails zero-dependency and readable (`app/security.py`) so attendees can inspect every line during live training. In production, swap the two tiers for dedicated libraries as traffic and compliance grow:
+
+| Layer in `app/security.py` | Workshop Implementation | Production Library Options |
+|---|---|---|
+| **PII Redaction (Pre-Trace)** | Fast deterministic regex (`redact_pii`) | Microsoft Presidio, AWS Comprehend PII, Private AI |
+| **Prompt Injection & Jailbreak** | Fast regex + optional LLM classifier (`use_llm_classifier=True`) | NVIDIA **NeMo Guardrails**, **Guardrails AI**, Lakera Guard, Llama Guard 3 |
+| **Output Secret & Grounding Check** | Secret pattern redaction + inline citation check | NeMo Output Rails, Patronus Lynx / LLM-as-a-Judge faithfulness |
 
 ---
 
 ## Take-Home Capstone Exercises
 
-Pick any of these four exercises to extend the app on your own after the workshop:
+See **[`EXERCISES.md`](../EXERCISES.md)** for the full 9-exercise guide (covering custom documents, model/reranker benchmarking, topic-boundary & Layer-2 LLM guardrails, low-confidence fallback tools, multi-turn memory, background faithfulness scoring, GitHub Actions CI, and streaming + Docker Qdrant).
 
-### Exercise 1 — Security: Add a Topic-Boundary Guardrail
-- Open `app/security.py` and locate `# CAPSTONE TODO (Exercise 1)`.
-- Add a topic guardrail that blocks medical diagnosis or financial investment advice while still allowing general science/finance definitions from Wikipedia.
-- Add 3 new adversarial test cases to `SECURITY_TESTS` in `app/evals.py` and verify `uv run python -m app.evals` passes at **100%**.
-
-### Exercise 2 — Agentic RAG: Add a Fallback Tool on Low Confidence
-- Open `app/agent.py` and locate `# CAPSTONE TODO (Exercise 2)`.
-- When `ret["top_score"]` remains below `LOW_CONFIDENCE_THRESHOLD` *even after* the self-correcting retry, invoke a fallback tool (e.g., a safe Python calculator or a clarifying follow-up question) and record it as a `tool` span in `trace.span(...)`.
-
-### Exercise 3 — Observability: LLM-as-a-Judge Faithfulness Score in Langfuse
-- Open `app/observability.py` and `app/agent.py`.
-- After generation, run an async background check with `gpt-4o-mini` scoring whether every claim in the answer is supported by the retrieved chunks (`0.0–1.0`), and log it to Langfuse via `langfuse.create_score(trace_id=..., name="faithfulness", value=...)`.
-
-### Exercise 4 — CI/CD Quality Gate
-- Create `.github/workflows/rag-evals.yml` that runs `uv run python -m app.evals` on every pull request and fails the build if Security Block Rate < 100% or Retrieval Hit@3 < 85%.
+Quick links to the in-code `# CAPSTONE TODO` markers:
+- **Security (`app/security.py`)** — `# CAPSTONE TODO (EXERCISES.md — Exercise 3)`: Add a topic-boundary guardrail + unit/eval tests.
+- **Agentic RAG (`app/agent.py`)** — `# CAPSTONE TODO (EXERCISES.md — Exercise 5)`: Add a fallback tool when rerank confidence stays low after retry.

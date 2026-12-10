@@ -51,13 +51,16 @@ Open **`notebooks/`** in JupyterLab and run the 3 notebooks in order:
 
 ### Part 2 — Production Capstone App (`app/`)
 
-Takes Notebook 3 out of Jupyter and into a **FastAPI production RAG service + live Trace Inspector UI** demonstrating **Security Guardrails, Agentic Routing & Self-Correction, Langfuse Observability, and Automated CI Evals** — plus 4 guided take-home capstone exercises in [`app/README.md`](app/README.md).
+Takes Notebook 3 out of Jupyter and into a **FastAPI production RAG service + live Trace Inspector UI** demonstrating **Security Guardrails, Agentic Routing & Self-Correction, Langfuse Observability, and Automated CI Evals** — plus 9 guided follow-up exercises in **[`EXERCISES.md`](EXERCISES.md)**.
 
 ```bash
 # Start the Production RAG Assistant + Live Trace Inspector UI (http://127.0.0.1:8000)
 uv run uvicorn app.main:app --reload
 
-# Run the automated CI/CD evaluation & red-team security gate
+# Run fast offline unit & FastAPI tests (<2s, zero API keys)
+uv run pytest
+
+# Run the automated live CI/CD evaluation & red-team security gate
 uv run python -m app.evals
 ```
 
@@ -75,18 +78,20 @@ uv run python -m app.evals
 │   └── rag_utils.py                   # Reusable helpers, caching & visualizations
 ├── app/                               # Production Capstone App (PoC -> Production)
 │   ├── main.py                        # FastAPI server (/api/chat, /api/traces, /api/feedback, /docs)
-│   ├── agent.py                       # Agentic router + self-correcting retrieval loop
+│   ├── agent.py                       # Single-hop agentic router + self-correcting retrieval loop
 │   ├── retriever.py                   # Production Hybrid + Filter + Expansion + Rerank retriever
 │   ├── security.py                    # PII redaction + prompt-injection & output guardrails
-│   ├── observability.py               # Native Langfuse v5 tracing + local Span Waterfall fallback
+│   ├── observability.py               # Native Langfuse v5 tracing + thread-safe local Span Waterfall
 │   ├── evals.py                       # Automated CI/CD eval & red-team security gate
-│   ├── static/index.html              # Production Chat + Live Trace Waterfall Web UI
-│   └── README.md                      # Setup + 4 guided Capstone exercises
+│   ├── static/                        # Modular Web UI (index.html, styles.css, app.js)
+│   └── README.md                      # Capstone setup, codebase map & guardrail library guide
+├── tests/                             # Fast offline pytest unit & FastAPI endpoint suite
 ├── data/
 │   ├── wiki_articles/                 # 6 pre-cleaned Wikipedia articles (Notebook 1)
 │   ├── extended_wiki_articles/        # 66 multi-source articles (Notebooks 2, 3 & app)
 │   └── advanced_rag_eval.json         # 24-question multi-category diagnostic benchmark
 ├── imgs/                              # Architecture diagrams
+├── EXERCISES.md                       # 9 guided take-home exercises (slide-ready link)
 ├── SETUP.md                           # Environment & troubleshooting guide
-└── pyproject.toml                     # Python 3.11 dependencies (uv)
+└── pyproject.toml                     # Python 3.11 dependencies & pytest/ruff config (uv)
 ```

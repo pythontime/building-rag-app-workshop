@@ -7,13 +7,16 @@ from the workshop notebooks, adding full span-level observability.
 from __future__ import annotations
 
 import json
+import logging
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, TypedDict
 
 from qdrant_client import models
 
 from app.config import PROJECT_ROOT, Settings
-from app.observability import ActiveTrace
+from app.observability import ActiveTrace, maybe_span
+
+logger = logging.getLogger(__name__)
 
 # Import shared corpus loader, caching & RRF helpers from notebooks/rag_utils.py
 _NB_DIR = str(PROJECT_ROOT / "notebooks")
@@ -30,6 +33,13 @@ Return JSON: {"source_type": null or string, "domain": null or string}."""
 EXPANSION_PROMPT = """Generate 2 concise alternative search queries for Wikipedia, AI blogs, and arXiv papers.
 Bridge colloquial descriptions to canonical technical terms where helpful.
 Return JSON: {"queries": ["query 1", "query 2"]}."""
+
+
+class RetrievalResult(TypedDict):
+    chunks: List[Dict[str, Any]]
+    filter: Dict[str, Any]
+    rewrites: List[str]
+    top_score: float
 
 
 class ProductionRetriever:
@@ -51,71 +61,68 @@ class ProductionRetriever:
         self.num_docs = len({c["title"] for c in self.chunks})
         self.num_chunks = len(self.chunks)
 
-    def naive_dense(self, query: str, limit: int = 3, trace: Optional[ActiveTrace] = None) -> List[Dict[str, Any]]:
-        if trace is not None:
-            with trace.span("qdrant_dense_search", kind="retriever", input_data={"query": query, "limit": limit}) as sp:
-                pts = self.qdrant.query_points(
-                    self.collection, query=self.embed_dense(query), using="dense", with_payload=True, limit=limit
-                ).points
-                res = rag.format_points(pts)
-                sp.metadata = {"returned": len(res), "top1_title": res[0]["title"] if res else None}
-                return res
-        pts = self.qdrant.query_points(
-            self.collection, query=self.embed_dense(query), using="dense", with_payload=True, limit=limit
-        ).points
-        return rag.format_points(pts)
-
-    def extract_filter(self, query: str, trace: Optional[ActiveTrace] = None) -> Tuple[Dict[str, Any], Optional[models.Filter]]:
-        def _run() -> Tuple[Dict[str, Any], Optional[models.Filter]]:
-            if self.openai_client is None:
-                parsed = rag.rule_based_filter(query)
-            else:
-                resp = self.openai_client.chat.completions.create(
-                    model=self.settings.chat_model,
-                    temperature=0,
-                    response_format={"type": "json_object"},
-                    messages=[{"role": "user", "content": f"{FILTER_PROMPT}\nQuestion: {query}"}],
-                )
-                if trace is not None and resp.usage:
-                    trace.record.prompt_tokens += resp.usage.prompt_tokens
-                    trace.record.completion_tokens += resp.usage.completion_tokens
-                try:
-                    parsed = json.loads(resp.choices[0].message.content or "{}")
-                except json.JSONDecodeError:
-                    parsed = {}
-            return parsed, rag.build_qdrant_filter(parsed)
-
-        if trace is not None:
-            with trace.span("metadata_filter_extract", kind="retriever", input_data={"query": query}) as sp:
-                parsed, flt = _run()
-                sp.metadata = {"filter": parsed, "applied": flt is not None}
-                return parsed, flt
-        return _run()
-
-    def expand_query(self, query: str, trace: Optional[ActiveTrace] = None, n: int = 2) -> List[str]:
-        def _run() -> List[str]:
-            if self.openai_client is None:
-                return []
+    def _llm_json(self, prompt: str, trace: Optional[ActiveTrace] = None) -> Dict[str, Any]:
+        """Run a deterministic JSON-mode LLM call and attribute token usage to the active trace."""
+        if self.openai_client is None:
+            return {}
+        try:
             resp = self.openai_client.chat.completions.create(
                 model=self.settings.chat_model,
                 temperature=0,
+                timeout=20.0,
                 response_format={"type": "json_object"},
-                messages=[{"role": "user", "content": f"{EXPANSION_PROMPT}\nQuestion: {query}"}],
+                messages=[{"role": "user", "content": prompt}],
             )
-            if trace is not None and resp.usage:
-                trace.record.prompt_tokens += resp.usage.prompt_tokens
-                trace.record.completion_tokens += resp.usage.completion_tokens
-            try:
-                return json.loads(resp.choices[0].message.content or "{}").get("queries", [])[:n]
-            except json.JSONDecodeError:
-                return []
+            if trace is not None:
+                trace.record_usage(resp.usage)
+            parsed = json.loads(resp.choices[0].message.content or "{}")
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception as exc:
+            logger.warning("LLM JSON helper failed safely (%s): %s", type(exc).__name__, exc)
+            return {}
 
-        if trace is not None:
-            with trace.span("query_expansion", kind="retriever", input_data={"query": query}) as sp:
-                rewrites = _run()
-                sp.metadata = {"rewrites": rewrites}
-                return rewrites
-        return _run()
+    def naive_dense(self, query: str, limit: int = 3, trace: Optional[ActiveTrace] = None) -> List[Dict[str, Any]]:
+        """PoC baseline: dense vector search only (no BM25, filters, expansion, or reranking)."""
+        with maybe_span(trace, "qdrant_dense_search", kind="retriever", input_data={"query": query, "limit": limit}) as sp:
+            pts = self.qdrant.query_points(
+                self.collection,
+                query=self.embed_dense(query),
+                using="dense",
+                with_payload=True,
+                limit=limit,
+            ).points
+            results = rag.format_points(pts)
+            sp.metadata = {"returned": len(results), "top1_title": results[0]["title"] if results else None}
+            return results
+
+    def extract_filter(
+        self,
+        query: str,
+        trace: Optional[ActiveTrace] = None,
+    ) -> Tuple[Dict[str, Any], Optional[models.Filter]]:
+        """Extract structured metadata filters (used standalone when no router pre-parsed them)."""
+        with maybe_span(trace, "metadata_filter_extract", kind="retriever", input_data={"query": query}) as sp:
+            parsed = (
+                rag.rule_based_filter(query)
+                if self.openai_client is None
+                else self._llm_json(f"{FILTER_PROMPT}\nQuestion: {query}", trace=trace)
+            )
+            qdrant_filter = rag.build_qdrant_filter(parsed)
+            sp.metadata = {"filter": parsed, "applied": qdrant_filter is not None}
+            return parsed, qdrant_filter
+
+    def expand_query(self, query: str, trace: Optional[ActiveTrace] = None, n: int = 2) -> List[str]:
+        """Generate technical synonym rewrites to recover recall on colloquial phrasing."""
+        with maybe_span(trace, "query_expansion", kind="retriever", input_data={"query": query}) as sp:
+            parsed = self._llm_json(f"{EXPANSION_PROMPT}\nQuestion: {query}", trace=trace)
+            raw_queries = parsed.get("queries")
+            rewrites = (
+                [str(q).strip() for q in raw_queries if isinstance(q, str) and q.strip()][:n]
+                if isinstance(raw_queries, list)
+                else []
+            )
+            sp.metadata = {"rewrites": rewrites}
+            return rewrites
 
     def hybrid_search(
         self,
@@ -124,6 +131,7 @@ class ProductionRetriever:
         limit: int = 15,
         prefetch_limit: int = 25,
     ) -> List[Dict[str, Any]]:
+        """Run Qdrant Dense + BM25 RRF fusion with filter pushed inside each Prefetch."""
         pts = self.qdrant.query_points(
             self.collection,
             prefetch=[
@@ -143,57 +151,58 @@ class ProductionRetriever:
         top_k: int = 3,
         candidate_k: int = 15,
         use_expansion: bool = True,
-    ) -> Dict[str, Any]:
-        """Run full Advanced RAG retrieval (Filter -> Expansion -> Hybrid RRF -> Rerank)."""
-        parsed_filter, qdrant_filter = self.extract_filter(query, trace=trace)
+        parsed_filter: Optional[Dict[str, Any]] = None,
+    ) -> RetrievalResult:
+        """Run full Advanced RAG retrieval (Filter -> Optional Expansion -> Hybrid RRF -> Rerank)."""
+        if parsed_filter is not None:
+            qdrant_filter = rag.build_qdrant_filter(parsed_filter)
+        else:
+            parsed_filter, qdrant_filter = self.extract_filter(query, trace=trace)
+
         rewrites = self.expand_query(query, trace=trace) if use_expansion else []
         all_queries = [query] + rewrites
 
-        if trace is not None:
-            with trace.span(
-                "qdrant_hybrid_rrf",
-                kind="retriever",
-                input_data={"queries": all_queries, "filter": parsed_filter},
-            ) as sp:
-                lists = [self.hybrid_search(q, query_filter=qdrant_filter, limit=candidate_k) for q in all_queries]
-                candidates = (
-                    rag.fuse_rrf(lists, weights=[1.15] + [1.0] * (len(all_queries) - 1), top_k=candidate_k)
-                    if len(lists) > 1
-                    else lists[0]
-                )
-                sp.metadata = {"candidates": len(candidates), "top1_before_rerank": candidates[0]["title"] if candidates else None}
-        else:
-            lists = [self.hybrid_search(q, query_filter=qdrant_filter, limit=candidate_k) for q in all_queries]
+        with maybe_span(
+            trace,
+            "qdrant_hybrid_rrf",
+            kind="retriever",
+            input_data={"queries": all_queries, "filter": parsed_filter},
+        ) as sp:
+            ranked_lists = [self.hybrid_search(q, query_filter=qdrant_filter, limit=candidate_k) for q in all_queries]
             candidates = (
-                rag.fuse_rrf(lists, weights=[1.15] + [1.0] * (len(all_queries) - 1), top_k=candidate_k)
-                if len(lists) > 1
-                else lists[0]
+                rag.fuse_rrf(ranked_lists, weights=[1.15] + [1.0] * (len(all_queries) - 1), top_k=candidate_k)
+                if len(ranked_lists) > 1
+                else ranked_lists[0]
             )
+            sp.metadata = {
+                "candidates": len(candidates),
+                "top1_before_rerank": candidates[0]["title"] if candidates else None,
+            }
 
         rerank_query = f"{query} ({rewrites[0]})" if rewrites else query
-
-        if trace is not None:
-            with trace.span(
-                "rerank_cross_encoder",
-                kind="retriever",
-                input_data={"candidates": len(candidates), "top_k": top_k, "rerank_query": rerank_query},
-            ) as sp:
-                reranked = rag.rerank_documents(
-                    rerank_query, candidates, self.cohere_client, self.local_reranker, top_k=top_k, model=self.settings.rerank_model
-                )
-                sp.metadata = {
-                    "provider": "cohere" if self.cohere_client is not None else "local_cross_encoder",
-                    "top1_title": reranked[0]["title"] if reranked else None,
-                    "top1_score": round(float(reranked[0]["score"]), 4) if reranked else 0.0,
-                }
-        else:
+        with maybe_span(
+            trace,
+            "rerank_cross_encoder",
+            kind="retriever",
+            input_data={"candidates": len(candidates), "top_k": top_k, "rerank_query": rerank_query},
+        ) as sp:
             reranked = rag.rerank_documents(
-                rerank_query, candidates, self.cohere_client, self.local_reranker, top_k=top_k, model=self.settings.rerank_model
+                rerank_query,
+                candidates,
+                self.cohere_client,
+                self.local_reranker,
+                top_k=top_k,
+                model=self.settings.rerank_model,
             )
+            sp.metadata = {
+                "provider": "cohere" if self.cohere_client is not None else "local_cross_encoder",
+                "top1_title": reranked[0]["title"] if reranked else None,
+                "top1_score": round(float(reranked[0]["score"]), 4) if reranked else 0.0,
+            }
 
-        return {
-            "chunks": reranked,
-            "filter": parsed_filter,
-            "rewrites": rewrites,
-            "top_score": float(reranked[0]["score"]) if reranked else 0.0,
-        }
+        return RetrievalResult(
+            chunks=reranked,
+            filter=parsed_filter,
+            rewrites=rewrites,
+            top_score=float(reranked[0]["score"]) if reranked else 0.0,
+        )
