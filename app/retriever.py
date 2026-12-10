@@ -8,10 +8,8 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from openai import OpenAI
 from qdrant_client import models
 
 from app.config import PROJECT_ROOT, Settings
@@ -81,7 +79,10 @@ class ProductionRetriever:
                 if trace is not None and resp.usage:
                     trace.record.prompt_tokens += resp.usage.prompt_tokens
                     trace.record.completion_tokens += resp.usage.completion_tokens
-                parsed = json.loads(resp.choices[0].message.content)
+                try:
+                    parsed = json.loads(resp.choices[0].message.content or "{}")
+                except json.JSONDecodeError:
+                    parsed = {}
             return parsed, rag.build_qdrant_filter(parsed)
 
         if trace is not None:
@@ -104,7 +105,10 @@ class ProductionRetriever:
             if trace is not None and resp.usage:
                 trace.record.prompt_tokens += resp.usage.prompt_tokens
                 trace.record.completion_tokens += resp.usage.completion_tokens
-            return json.loads(resp.choices[0].message.content).get("queries", [])[:n]
+            try:
+                return json.loads(resp.choices[0].message.content or "{}").get("queries", [])[:n]
+            except json.JSONDecodeError:
+                return []
 
         if trace is not None:
             with trace.span("query_expansion", kind="retriever", input_data={"query": query}) as sp:

@@ -66,6 +66,11 @@ class ActiveTrace:
         self.record = record
         self._t0 = t0
         self._lf = langfuse_client
+        self._output: Optional[Dict[str, Any]] = None
+
+    def set_output(self, output: Dict[str, Any]) -> None:
+        """Attach final response payload so Langfuse root trace displays Output cleanly."""
+        self._output = output
 
     @contextmanager
     def span(
@@ -158,6 +163,7 @@ class ObservabilityManager:
         )
 
         lf_root_ctx = None
+        lf_root_obs = None
         if self.langfuse is not None:
             try:
                 lf_root_ctx = self.langfuse.start_as_current_observation(
@@ -165,13 +171,13 @@ class ObservabilityManager:
                     as_type="agent",
                     input={"query": query, "mode": mode},
                 )
-                lf_root_ctx.__enter__()
+                lf_root_obs = lf_root_ctx.__enter__()
                 lf_tid = self.langfuse.get_current_trace_id()
                 if lf_tid:
                     record.trace_id = lf_tid
                     record.langfuse_url = self.langfuse.get_trace_url(trace_id=lf_tid)
             except Exception:
-                lf_root_ctx = None
+                lf_root_ctx, lf_root_obs = None, None
 
         active = ActiveTrace(record, t0, langfuse_client=self.langfuse)
         try:
@@ -183,6 +189,21 @@ class ObservabilityManager:
             self._by_id[record.trace_id] = record
             if lf_root_ctx is not None:
                 try:
+                    if lf_root_obs is not None:
+                        root_update: Dict[str, Any] = {
+                            "output": active._output or {"route": record.route, "status": record.status},
+                            "metadata": {
+                                "mode": record.mode,
+                                "route": record.route,
+                                "total_ms": record.total_ms,
+                                "cost_usd": record.cost_usd,
+                            },
+                        }
+                        if record.status == "blocked":
+                            root_update["level"] = "WARNING"
+                        elif record.status == "error":
+                            root_update["level"] = "ERROR"
+                        lf_root_obs.update(**root_update)
                     lf_root_ctx.__exit__(None, None, None)
                     self.langfuse.flush()
                 except Exception:

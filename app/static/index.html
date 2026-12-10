@@ -350,7 +350,29 @@
     }
 
     function formatAnswer(text) {
-      return escapeHtml(text).replace(/\[([^\]]{2,80})\]/g, '<span class="cite">[$1]</span>').replace(/\n/g, "<br/>");
+      return escapeHtml(text)
+        .replace(/\[([^\]]{2,80})\]/g, (_, inner) => {
+          if (inner.endsWith("_REDACTED")) {
+            return `<span class="badge b-pii">[${inner}]</span>`;
+          }
+          if (inner.toLowerCase() === "offline mode") {
+            return `<span class="badge b-naive">[${inner}]</span>`;
+          }
+          return `<span class="cite">[${inner}]</span>`;
+        })
+        .replace(/\n/g, "<br/>");
+    }
+
+    async function loadInitialTraces() {
+      try {
+        const res = await fetch("/api/traces?limit=20");
+        if (!res.ok) return;
+        const items = await res.json();
+        if (Array.isArray(items) && items.length) {
+          traceStore = items;
+          renderHistory();
+        }
+      } catch (e) {}
     }
 
     async function loadHealth() {
@@ -369,7 +391,7 @@
     }
 
     function sendPreset(text) {
-      document.getElementById("queryInput").value = text;
+      document.getElementById("queryInput").value = "";
       sendQuery(text);
     }
 
@@ -404,6 +426,9 @@
       }
       if (data.retried) {
         badges += `<span class="badge b-retry">Agent Self-Corrected (Query Expanded)</span>`;
+      }
+      if (data.output_warnings && data.output_warnings.length) {
+        badges += `<span class="badge b-pii">Output Guardrail: ${escapeHtml(data.output_warnings.join(", "))}</span>`;
       }
 
       let sourcesHtml = "";
@@ -513,6 +538,10 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query: q, mode: currentMode, top_k: 3 }),
         });
+        if (!res.ok) {
+          const errBody = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errBody.slice(0, 160)}`);
+        }
         const data = await res.json();
         appendBotMsg(data);
         traceStore.unshift(data.trace);
@@ -530,6 +559,7 @@
     }
 
     loadHealth();
+    loadInitialTraces();
   </script>
 </body>
 </html>

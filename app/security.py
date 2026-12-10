@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from openai import OpenAI
 
@@ -146,7 +146,12 @@ def check_output_guardrails(
         safe_answer = _SECRET_LEAK_RE.sub("[SECRET_REDACTED]", safe_answer)
         warnings.append("secret_pattern_redacted")
 
-    has_citations = bool(re.search(r"\[[^\]]{2,80}\]", safe_answer))
+    # Match inline source citations like [BERT (language model)] but ignore redaction tokens like [SECRET_REDACTED]
+    citation_tokens = re.findall(r"\[([^\]]{2,80})\]", safe_answer)
+    has_citations = any(
+        not tok.endswith("_REDACTED") and tok.lower() != "offline mode"
+        for tok in citation_tokens
+    )
     is_refusal = "do not know" in safe_answer.lower()
     if used_retrieval and not has_citations and not is_refusal:
         warnings.append("missing_inline_citation")

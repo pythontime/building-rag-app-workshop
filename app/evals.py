@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from app.agent import RAGAgent
 from app.config import PROJECT_ROOT, get_settings

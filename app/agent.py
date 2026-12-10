@@ -10,7 +10,6 @@ Agentic RAG Orchestrator:
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -83,7 +82,10 @@ class RAGAgent:
                 if resp.usage:
                     trace.record.prompt_tokens += resp.usage.prompt_tokens
                     trace.record.completion_tokens += resp.usage.completion_tokens
-                decision = json.loads(resp.choices[0].message.content)
+                try:
+                    decision = json.loads(resp.choices[0].message.content or "{}")
+                except json.JSONDecodeError:
+                    decision = {"route": "retrieve", "reason": "json_fallback"}
             sp.metadata = decision
             return decision
 
@@ -271,6 +273,16 @@ class RAGAgent:
                             retried=retried,
                             sources=self._compact_sources(chunks),
                         )
+
+            if result is not None:
+                trace.set_output(
+                    {
+                        "answer": result.answer[:500],
+                        "route": result.route,
+                        "blocked": result.blocked,
+                        "sources": [s["title"] for s in result.sources],
+                    }
+                )
 
         assert result is not None and trace_ref is not None
         # Attached AFTER `start_trace` exits so total_ms, cost_usd, and all spans are finalized!
