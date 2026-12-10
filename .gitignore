@@ -1,5 +1,6 @@
 .idea
 .env
+.venv/
 venv/*
 trulens/*
 __pycache__/

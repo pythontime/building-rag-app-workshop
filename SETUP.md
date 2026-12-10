@@ -29,8 +29,13 @@ Create a `.env` file in the project root:
 ```bash
 OPENAI_API_KEY=your_openai_api_key_here
 
-# Recommended for Notebook 3 Stage 4 (Reranking); falls back to a local CrossEncoder if omitted
+# Recommended for Reranking (falls back to local CrossEncoder if omitted)
 COHERE_API_KEY=your_cohere_api_key_here
+
+# Optional: For real Langfuse traces in `app/` (falls back to built-in UI Trace Waterfall if omitted)
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_HOST=https://cloud.langfuse.com
 ```
 
 - **OpenAI API key:** Get one at [platform.openai.com](https://platform.openai.com/api-keys). Running all 3 notebooks costs ~$0.02 total.
@@ -48,6 +53,18 @@ Open **`notebooks/`** and run the notebooks in order:
 1. `notebooks/01-naive-rag.ipynb` — Naive RAG from scratch (2 Wikipedia articles)
 2. `notebooks/02-naive-rag-challenges.ipynb` — Scaling to 66 docs & 4 real failure modes
 3. `notebooks/03-advanced-rag.ipynb` — Hybrid Search, Metadata Filtering, Query Expansion & Reranking
+
+---
+
+## 4. Launch the Production Capstone App (`app/`)
+
+```bash
+# Start FastAPI + Production Chat & Trace Inspector UI at http://127.0.0.1:8000
+uv run uvicorn app.main:app --reload
+
+# Run the CI evaluation & security red-team suite
+uv run python -m app.evals
+```
 
 > **Embedding Cache:** Notebooks 2 & 3 share a local embedding cache at `data/.cache/advanced_rag_dense_embeddings.npz`. The first run takes ~15 seconds to embed all 1,613 chunks; every run after that finishes indexing in ~2 seconds.
 
