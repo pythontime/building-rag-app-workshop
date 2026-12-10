@@ -804,9 +804,16 @@ def init_clients(require_cohere: bool = True) -> Tuple[Optional[OpenAI], Any, An
             print("COHERE_API_KEY not set — loading local CrossEncoder.")
 
         if cohere_client is None:
-            from sentence_transformers import CrossEncoder
+            try:
+                from sentence_transformers import CrossEncoder
 
-            local_reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+                local_reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+            except Exception as e:
+                print(
+                    f"Local CrossEncoder unavailable ({type(e).__name__}) — "
+                    "continuing with Hybrid RRF ordering (no reranker)."
+                )
+                local_reranker = None
 
     return openai_client, cohere_client, local_reranker
 
@@ -935,9 +942,11 @@ def rerank_documents(
                     raise
 
     if local_reranker is not None:
-        scores = local_reranker.predict([(query, doc) for doc in docs])
-        ranked = sorted(zip(candidates, scores), key=lambda x: x[1], reverse=True)[:top_k]
-        return [{**doc, "score": float(s)} for doc, s in ranked]
+        raw_scores = local_reranker.predict([(query, doc) for doc in docs])
+        # Convert unbounded MS-MARCO logits to (0, 1) probabilities matching Cohere's scale
+        probs = [float(1.0 / (1.0 + np.exp(-np.clip(float(s), -30.0, 30.0)))) for s in raw_scores]
+        ranked = sorted(zip(candidates, probs), key=lambda x: x[1], reverse=True)[:top_k]
+        return [{**doc, "score": s} for doc, s in ranked]
 
     return candidates[:top_k]
 

@@ -206,3 +206,24 @@ def test_retriever_expand_query_handles_malformed_llm_json():
         "curse of dimensionality",
         "high-dimensional sparsity",
     ]
+
+
+def test_local_reranker_normalizes_logits_to_unit_interval():
+    import rag_utils as rag
+
+    class _FakeCrossEncoder:
+        def predict(self, pairs):
+            return [-5.8, -0.27, 4.2]
+
+    candidates = [
+        {"title": "Doc A", "text": "irrelevant"},
+        {"title": "Doc B", "text": "somewhat relevant"},
+        {"title": "Doc C", "text": "exact match"},
+    ]
+    ranked = rag.rerank_documents("test", candidates, cohere_client=None, local_reranker=_FakeCrossEncoder(), top_k=3)
+
+    assert [c["title"] for c in ranked] == ["Doc C", "Doc B", "Doc A"]
+    assert all(0.0 < c["score"] < 1.0 for c in ranked)
+    assert ranked[0]["score"] > 0.95
+    assert 0.40 < ranked[1]["score"] < 0.50
+    assert ranked[2]["score"] < 0.01

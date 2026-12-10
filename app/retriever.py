@@ -194,8 +194,15 @@ class ProductionRetriever:
                 top_k=top_k,
                 model=self.settings.rerank_model,
             )
+            provider = (
+                "cohere"
+                if self.cohere_client is not None
+                else "local_cross_encoder"
+                if self.local_reranker is not None
+                else "rrf_only"
+            )
             sp.metadata = {
-                "provider": "cohere" if self.cohere_client is not None else "local_cross_encoder",
+                "provider": provider,
                 "top1_title": reranked[0]["title"] if reranked else None,
                 "top1_score": round(float(reranked[0]["score"]), 4) if reranked else 0.0,
             }
