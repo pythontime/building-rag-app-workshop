@@ -205,12 +205,12 @@ def get_dense_embeddings(
     if cache_file.exists():
         cached = np.load(cache_file)
         if cached["embeddings"].shape[0] == len(chunks):
-            print(f"⚡ Loaded cached OpenAI embeddings ({len(chunks)} chunks) from {cache_file}")
+            print(f"Loaded cached OpenAI embeddings ({len(chunks):,} chunks) from {cache_file}")
             return cached["embeddings"]
 
-    print(f"🧠 Computing OpenAI `{model}` embeddings for {len(chunks)} chunks...")
+    print(f"Computing OpenAI `{model}` embeddings for {len(chunks):,} chunks...")
     all_embeddings: List[List[float]] = []
-    for i in tqdm(range(0, len(chunks), batch_size), desc="OpenAI Dense Embeddings"):
+    for i in tqdm(range(0, len(chunks), batch_size), desc="OpenAI Dense Embeddings", file=sys.stdout):
         batch_texts = [c["text"].replace("\n", " ") for c in chunks[i : i + batch_size]]
         resp = openai_client.embeddings.create(input=batch_texts, model=model)
         all_embeddings.extend([d.embedding for d in resp.data])
@@ -218,7 +218,7 @@ def get_dense_embeddings(
     arr = np.asarray(all_embeddings, dtype=np.float32)
     cache_file.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(cache_file, embeddings=arr)
-    print(f"💾 Cached dense embeddings to {cache_file}")
+    print(f"Cached dense embeddings to {cache_file}")
     return arr
 
 
@@ -269,7 +269,6 @@ def build_inmemory_qdrant(
                 _query_cache[query] = resp.data[0].embedding
             return _query_cache[query]
 
-    print("🔤 Computing FastEmbed BM25 sparse vectors...")
     bm25_model = SparseTextEmbedding("Qdrant/bm25")
     texts = [c["text"] for c in chunks]
     sparse_vectors = list(bm25_model.passage_embed(texts))
@@ -306,10 +305,7 @@ def build_inmemory_qdrant(
         client.upsert(collection_name=collection_name, points=points[i : i + batch_size])
 
     elapsed = time.time() - t0
-    print(
-        f"✅ Indexed {len(chunks):,} chunks into in-memory Qdrant collection "
-        f"'{collection_name}' in {elapsed:.1f}s"
-    )
+    print(f"Indexed {len(chunks):,} chunks (dense + BM25) into in-memory Qdrant in {elapsed:.1f}s")
     return client, bm25_model, collection_name, embed_query_dense
 
 
@@ -586,6 +582,17 @@ def _render_stage_html(summary: Dict[str, Any], show_misses: bool = True) -> Non
     display(HTML(card))
 
 
+def _highlight_citations(text: str) -> str:
+    """Escape HTML and style inline `[Source Title]` citations as crisp pills."""
+    escaped = html.escape(text)
+    return re.sub(
+        r"\[([^\]]{2,80})\]",
+        r'<span style="background:#DCFCE7;color:#166534;border:1px solid #86EFAC;'
+        r'font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:2px;">[\1]</span>',
+        escaped,
+    )
+
+
 def display_answer_comparison(
     question: str,
     ground_truth: str,
@@ -614,13 +621,13 @@ def display_answer_comparison(
                     border-radius:8px;padding:12px 14px;">
           <div style="font-size:12px;font-weight:700;color:#B91C1C;text-transform:uppercase;
                       margin-bottom:6px;">❌ Naive RAG (Dense Only)</div>
-          <div style="font-size:13.5px;color:#1E293B;line-height:1.45;">{html.escape(naive_answer)}</div>
+          <div style="font-size:13.5px;color:#1E293B;line-height:1.5;">{_highlight_citations(naive_answer)}</div>
         </div>
         <div style="flex:1;min-width:260px;background:#F0FDF4;border:1px solid #BBF7D0;
                     border-radius:8px;padding:12px 14px;">
           <div style="font-size:12px;font-weight:700;color:#15803D;text-transform:uppercase;
-                      margin-bottom:6px;">✅ Full Advanced RAG</div>
-          <div style="font-size:13.5px;color:#1E293B;line-height:1.45;">{html.escape(advanced_answer)}</div>
+                      margin-bottom:6px;">✅ Full Advanced RAG (with Inline Citations)</div>
+          <div style="font-size:13.5px;color:#1E293B;line-height:1.5;">{_highlight_citations(advanced_answer)}</div>
         </div>
       </div>
     </div>
@@ -774,11 +781,11 @@ def init_clients(require_cohere: bool = True) -> Tuple[Optional[OpenAI], Any, An
             _client = OpenAI()
             _client.embeddings.create(input="ping", model="text-embedding-3-small")
             openai_client = _client
-            print("✅ OpenAI connected (text-embedding-3-small + gpt-4o-mini)")
+            print("OpenAI connected (text-embedding-3-small + gpt-4o-mini)")
         except Exception as e:
-            print(f"⚠️ OpenAI unavailable ({type(e).__name__}) — using local FastEmbed fallback.")
+            print(f"OpenAI unavailable ({type(e).__name__}) — using local FastEmbed fallback.")
     else:
-        print("ℹ️ OPENAI_API_KEY not set — using local FastEmbed fallback.")
+        print("OPENAI_API_KEY not set — using local FastEmbed fallback.")
 
     cohere_client = None
     local_reranker = None
@@ -790,11 +797,11 @@ def init_clients(require_cohere: bool = True) -> Tuple[Optional[OpenAI], Any, An
                 _co = cohere.Client(os.getenv("COHERE_API_KEY"))
                 _co.rerank(query="test", documents=["test document"], model="rerank-english-v3.0", top_n=1)
                 cohere_client = _co
-                print("✅ Cohere Rerank connected (rerank-english-v3.0)")
+                print("Cohere Rerank connected (rerank-english-v3.0)")
             except Exception as e:
-                print(f"⚠️ Cohere Rerank unavailable ({type(e).__name__}) — loading local CrossEncoder.")
+                print(f"Cohere Rerank unavailable ({type(e).__name__}) — loading local CrossEncoder.")
         else:
-            print("ℹ️ COHERE_API_KEY not set — loading local CrossEncoder.")
+            print("COHERE_API_KEY not set — loading local CrossEncoder.")
 
         if cohere_client is None:
             from sentence_transformers import CrossEncoder
@@ -948,9 +955,10 @@ def generate_rag_answer(
         top = chunks[0]
         return f"[Top-1 Retrieved Chunk — {top['title']} ({top['source_type']})]:\n{top['text'][:350]}..."
 
-    context = "\n\n".join(f"[{c['title']} | {c['source_type']}] {c['text']}" for c in chunks)
+    context = "\n\n".join(f"[{c['title']}] {c['text']}" for c in chunks)
     prompt = (
         "Answer the user question using ONLY the provided context. "
+        "Cite the source title in square brackets like [Title] after each factual claim. "
         "If the context does not contain the answer, say 'I do not know based on the provided context.'\n\n"
         f"Context:\n{context}\n\nQuestion: {question}\nAnswer:"
     )
@@ -1719,3 +1727,274 @@ def display_qa_card(
     </div>
     """
     display(HTML(card))
+
+def plot_chunking_window(
+    article: Dict[str, str],
+    chunk_size: int = 300,
+    overlap: int = 50,
+    num_chunks: int = 4,
+) -> None:
+    """Visualize sliding-window chunking and overlap zones on a real article."""
+    words = article["content"].split()
+    step = chunk_size - overlap
+    n = min(num_chunks, max(1, (len(words) - overlap) // step))
+
+    fig, ax = plt.subplots(figsize=(11.5, 3.6), layout="constrained")
+    fig.patch.set_facecolor("white")
+
+    for i in range(n):
+        start = i * step
+        end = min(start + chunk_size, len(words))
+        ax.barh(i, end - start, left=start, height=0.52, color="#DBEAFE", edgecolor="#2563EB", linewidth=1.4)
+
+    for i in range(n - 1):
+        ov_start = (i + 1) * step
+        ov_end = min(i * step + chunk_size, len(words))
+        ax.barh(i, ov_end - ov_start, left=ov_start, height=0.52, color="#FDE68A", edgecolor="#D97706", linewidth=1.4)
+        ax.barh(i + 1, ov_end - ov_start, left=ov_start, height=0.52, color="#FDE68A", edgecolor="#D97706", linewidth=1.4)
+        if i == 0:
+            ax.annotate(
+                f"{overlap}-word overlap\n(preserves boundary context)",
+                xy=(ov_start + (ov_end - ov_start) / 2, 0.28),
+                xytext=(ov_end + 45, 0.05),
+                fontsize=8.5, fontweight="bold", color="#B45309",
+                arrowprops=dict(arrowstyle="->", color="#D97706", lw=1.5),
+            )
+
+    for i in range(n):
+        start = i * step
+        end = min(start + chunk_size, len(words))
+        ax.text(
+            start + (end - start) / 2, i,
+            f"Chunk {i}  (words {start}–{end})",
+            ha="center", va="center", fontsize=8.8, fontweight="bold", color="#1E3A8A",
+        )
+
+    overlap_sample = " ".join(words[step : step + 18]) + "…"
+    ax.set_yticks(range(n))
+    ax.set_yticklabels([f"Chunk {i}" for i in range(n)], fontsize=9.5, fontweight="bold", color="#1E293B")
+    ax.invert_yaxis()
+    ax.set_xlabel(
+        f'Word Position in "{article["title"]}"  |  Overlap 0↔1 starts: "{overlap_sample}"',
+        fontsize=8.8, color="#475569",
+    )
+    ax.set_title(
+        f"Sliding-Window Chunking (chunk_size={chunk_size}, overlap={overlap}) — {len(words):,} words total",
+        fontsize=11, fontweight="bold", color="#0F172A",
+    )
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="x", linestyle="--", alpha=0.3)
+    plt.show()
+
+
+def plot_embedding_space(
+    embeddings: List[List[float]],
+    chunks: List[Dict[str, Any]],
+    query: str,
+    query_vector: List[float],
+    top_indices: List[int],
+) -> None:
+    """2D PCA map of chunk embeddings, the live query star, and its Top-K nearest neighbors."""
+    from sklearn.decomposition import PCA
+
+    mat = np.vstack([np.asarray(embeddings, dtype=np.float64), np.asarray(query_vector, dtype=np.float64)])
+    coords = PCA(n_components=2, svd_solver="full").fit_transform(mat)
+    doc_xy = coords[:-1]
+    q_xy = coords[-1]
+
+    titles = sorted({c["title"] for c in chunks})
+    palette = ["#2563EB", "#F59E0B", "#8B5CF6", "#10B981"]
+    color_map = {t: palette[i % len(palette)] for i, t in enumerate(titles)}
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.8), layout="constrained")
+    fig.patch.set_facecolor("white")
+
+    for t in titles:
+        idx = [i for i, c in enumerate(chunks) if c["title"] == t]
+        ax.scatter(
+            doc_xy[idx, 0], doc_xy[idx, 1],
+            s=58, alpha=0.55, color=color_map[t], edgecolors="white", linewidth=0.6,
+            label=f"{t} ({len(idx)} chunks)",
+        )
+
+    # Highlight top-k retrieved chunks + lines from query
+    for rank, ci in enumerate(top_indices, 1):
+        ax.plot(
+            [q_xy[0], doc_xy[ci, 0]], [q_xy[1], doc_xy[ci, 1]],
+            linestyle="--", color="#16A34A", linewidth=1.6, alpha=0.85, zorder=3,
+        )
+        ax.scatter(
+            doc_xy[ci, 0], doc_xy[ci, 1],
+            s=140, facecolor="#DCFCE7", edgecolor="#16A34A", linewidth=2.2, zorder=4,
+            label="Retrieved Top-K" if rank == 1 else None,
+        )
+        ax.annotate(
+            f"#{rank} (ch.{chunks[ci]['chunk_index']})",
+            (doc_xy[ci, 0], doc_xy[ci, 1]),
+            textcoords="offset points", xytext=(8, 5),
+            fontsize=8.5, fontweight="bold", color="#15803D",
+            bbox=dict(boxstyle="round,pad=0.18", facecolor="white", edgecolor="#16A34A", alpha=0.9),
+            zorder=5,
+        )
+
+    # Query star
+    ax.scatter(
+        q_xy[0], q_xy[1], marker="*", s=340, color="#DC2626", edgecolors="white", linewidth=1.0,
+        zorder=6, label="User Query",
+    )
+
+    q_short = query if len(query) <= 78 else query[:77] + "…"
+    ax.set_title(f'Vector Search in 2D Embedding Space (PCA)  |  "{q_short}"', fontsize=11, fontweight="bold", color="#0F172A")
+    ax.set_xlabel("Semantic Dimension 1 (PCA)", fontsize=9, color="#64748B")
+    ax.set_ylabel("Semantic Dimension 2 (PCA)", fontsize=9, color="#64748B")
+    ax.legend(loc="best", frameon=True, facecolor="white", edgecolor="#E2E8F0", fontsize=8.8)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(True, linestyle="--", alpha=0.25)
+    plt.show()
+
+
+def plot_similarity_crowding(
+    query: str,
+    top_results: List[Dict[str, Any]],
+    item: Dict[str, Any],
+    top_k_cutoff: int = 3,
+) -> None:
+    """Visualize cosine-similarity flattening across Top-15 results on a crowded corpus."""
+    docs = top_results[:15]
+    scores = [d["score"] for d in docs]
+    hits = [is_relevant_chunk(d, item) for d in docs]
+    ranks = np.arange(1, len(docs) + 1)
+    colors = ["#16A34A" if h else ("#EF4444" if i < top_k_cutoff else "#CBD5E1") for i, h in enumerate(hits)]
+
+    fig, ax = plt.subplots(figsize=(11.5, 3.8), layout="constrained")
+    fig.patch.set_facecolor("white")
+
+    ax.bar(ranks, scores, color=colors, width=0.68, edgecolor="white")
+    ax.axvline(top_k_cutoff + 0.5, color="#DC2626", linestyle="--", linewidth=1.8)
+    ax.text(
+        top_k_cutoff + 0.65, max(scores) * 0.99,
+        "Top-3 sent to LLM\n(misses the answer!)",
+        fontsize=8.8, fontweight="bold", color="#B91C1C", va="top",
+    )
+
+    spread = scores[0] - scores[-1]
+    for i, (rk, sc, h) in enumerate(zip(ranks, scores, hits)):
+        if h:
+            ax.annotate(
+                f"True answer\n(Rank #{rk}, {sc:.3f})",
+                xy=(rk, sc), xytext=(rk, sc + 0.045),
+                ha="center", fontsize=8.8, fontweight="bold", color="#15803D",
+                arrowprops=dict(arrowstyle="->", color="#16A34A", lw=1.8),
+            )
+
+    q_short = query if len(query) <= 78 else query[:77] + "…"
+    ax.set_title(
+        f'Cosine Similarity Crowding (Top-15 Spread = Only {spread:.3f})  |  "{q_short}"',
+        fontsize=10.8, fontweight="bold", color="#0F172A",
+    )
+    ax.set_xlabel("Dense Retrieval Rank", fontsize=9.5, color="#475569")
+    ax.set_ylabel("Cosine Similarity", fontsize=9.5, color="#475569")
+    ax.set_xticks(ranks)
+    ax.set_ylim(max(0.0, min(scores) - 0.08), min(1.0, max(scores) + 0.11))
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", linestyle="--", alpha=0.3)
+    plt.show()
+
+def compare_chunk_sizes(
+    articles: List[Dict[str, str]],
+    query: str,
+    openai_client: OpenAI,
+    sizes: Tuple[int, ...] = (60, 300, 1000),
+    embedding_model: str = "text-embedding-3-small",
+) -> None:
+    """
+    Hands-on "Break It Yourself" chunk-size experiment on a small article set.
+    Plots Index Size, Top-1 Cosine Score, and Context Words Sent to LLM across chunk sizes,
+    plus shows the Top-1 snippet retrieved for each setting.
+    """
+    q_vec = np.asarray(
+        openai_client.embeddings.create(input=query, model=embedding_model).data[0].embedding,
+        dtype=np.float64,
+    )
+    q_vec = q_vec / (np.linalg.norm(q_vec) + 1e-12)
+
+    results = []
+    for sz in sizes:
+        overlap = max(10, sz // 6)
+        chunk_texts, chunk_titles = [], []
+        for a in articles:
+            for ch in chunk_text(a["content"], chunk_size=sz, overlap=overlap):
+                chunk_texts.append(ch)
+                chunk_titles.append(a["title"])
+
+        # Embed in batches of 200
+        vecs = []
+        for i in range(0, len(chunk_texts), 200):
+            batch = [t.replace("\n", " ") for t in chunk_texts[i : i + 200]]
+            resp = openai_client.embeddings.create(input=batch, model=embedding_model)
+            vecs.extend([d.embedding for d in resp.data])
+        mat = np.asarray(vecs, dtype=np.float64)
+        norms = np.linalg.norm(mat, axis=1, keepdims=True) + 1e-12
+        sims = np.sum((mat / norms) * q_vec, axis=1)
+        top_idx = np.argsort(sims)[::-1][:3]
+
+        results.append(
+            {
+                "size": sz,
+                "n_chunks": len(chunk_texts),
+                "top1_score": float(sims[top_idx[0]]),
+                "prompt_words": sum(len(chunk_texts[i].split()) for i in top_idx),
+                "top1_title": chunk_titles[top_idx[0]],
+                "top1_text": chunk_texts[top_idx[0]],
+            }
+        )
+
+    # 3-panel tradeoff chart
+    labels = [f"{r['size']} words" for r in results]
+    x = np.arange(len(results))
+    colors = ["#F59E0B", "#16A34A", "#64748B"][: len(results)]
+
+    fig, axes = plt.subplots(1, 3, figsize=(13.5, 3.6), layout="constrained")
+    fig.patch.set_facecolor("white")
+
+    panels = [
+        ("Index Size (# of Chunks)", [r["n_chunks"] for r in results], "{:,}"),
+        ("Top-1 Cosine Similarity", [r["top1_score"] for r in results], "{:.3f}"),
+        ("Top-3 Context Sent to LLM (Words)", [r["prompt_words"] for r in results], "{:,}"),
+    ]
+    for ax, (title, vals, fmt) in zip(axes, panels):
+        bars = ax.bar(x, vals, color=colors, width=0.52, edgecolor="white")
+        for bar, v in zip(bars, vals):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() * 1.03,
+                fmt.format(v),
+                ha="center", va="bottom", fontsize=9.5, fontweight="bold", color="#0F172A",
+            )
+        ax.set_title(title, fontsize=10.5, fontweight="bold", color="#0F172A")
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels, fontsize=9.5, fontweight="bold", color="#1E293B")
+        ax.set_ylim(0, max(vals) * 1.22)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="y", linestyle="--", alpha=0.3)
+
+    fig.suptitle(f'Chunk Size Tradeoff  |  "{_short_title(query, 82)}"', fontsize=11.5, fontweight="bold", color="#0F172A")
+    plt.show()
+
+    if _in_notebook():
+        from IPython.display import HTML, display
+
+        cols_html = ""
+        for r, col in zip(results, colors):
+            cols_html += f"""
+            <div style="flex:1;min-width:240px;background:#F8FAFC;border:1px solid #CBD5E1;
+                        border-top:3px solid {col};border-radius:8px;padding:10px 12px;">
+              <div style="font-size:12.5px;font-weight:700;color:#0F172A;margin-bottom:4px;">
+                chunk_size = {r['size']}  ({r['top1_score']:.3f})
+              </div>
+              <div style="font-size:11.5px;color:#475569;line-height:1.4;">
+                "{html.escape(_short_title(r['top1_text'], 220))}"
+              </div>
+            </div>
+            """
+        display(HTML(f'<div style="display:flex;gap:10px;flex-wrap:wrap;max-width:960px;margin-top:6px;">{cols_html}</div>'))
